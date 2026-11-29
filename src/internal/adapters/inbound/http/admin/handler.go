@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"aman/internal/adapters/inbound/http/middleware"
 	"aman/internal/adapters/inbound/http/pages"
 	adminpages "aman/internal/adapters/inbound/http/pages/admin"
 	"aman/internal/domains/app"
@@ -27,12 +28,19 @@ const (
 // AdminHandler manages apps and sessions through the server-rendered admin
 // panel. There is no admin JSON API.
 type AdminHandler struct {
-	apps     inbound.AppUseCase
-	sessions inbound.SessionUseCase
+	apps         inbound.AppUseCase
+	sessions     inbound.SessionUseCase
+	auth         inbound.AuthUseCase
+	loginLimiter *middleware.RateLimiter
 }
 
-func NewAdminHandler(apps inbound.AppUseCase, sessions inbound.SessionUseCase) *AdminHandler {
-	return &AdminHandler{apps: apps, sessions: sessions}
+func NewAdminHandler(apps inbound.AppUseCase, sessions inbound.SessionUseCase, auth inbound.AuthUseCase) *AdminHandler {
+	return &AdminHandler{
+		apps:         apps,
+		sessions:     sessions,
+		auth:         auth,
+		loginLimiter: middleware.NewRateLimiter(8, 5*time.Minute),
+	}
 }
 
 // AppsList renders the admin apps list with server-side search and paging.

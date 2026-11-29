@@ -29,6 +29,40 @@ func (r *OTPRepository) Create(o otp.Otp) (otp.Otp, error) {
 	return pgmodels.ToDomainOtp(m), nil
 }
 
+func (r *OTPRepository) RecordFailure(a otp.Attempt) error {
+	m := pgmodels.ToModelOTPAttempt(a)
+	return r.db.Create(&m).Error
+}
+
+func (r *OTPRepository) FailureStats(appID string, since, until *time.Time, limit int) (outbound.OTPFailureSummary, error) {
+	where := "deleted_at IS NULL"
+	args := make([]any, 0, 4)
+	if appID != "" {
+		where += " AND app_id = ?"
+		args = append(args, appID)
+	}
+	if since != nil {
+		where += " AND created_at >= ?"
+		args = append(args, *since)
+	}
+	if until != nil {
+		where += " AND created_at < ?"
+		args = append(args, *until)
+	}
+	if limit < 1 {
+		limit = 10
+	}
+
+	var summary outbound.OTPFailureSummary
+	if err := r.db.Raw(`SELECT count(*) AS total, count(DISTINCT (app_id, identifier)) AS unique FROM otp_attempts WHERE `+where, args...).Scan(&summary).Error; err != nil {
+		return outbound.OTPFailureSummary{}, err
+	}
+	if err := r.db.Raw(`SELECT app_id, identifier, count(*) AS count, max(created_at) AS last_at, max(ip) AS ip FROM otp_attempts WHERE `+where+` GROUP BY app_id, identifier ORDER BY count DESC, last_at DESC LIMIT ?`, append(args, limit)...).Scan(&summary.Rows).Error; err != nil {
+		return outbound.OTPFailureSummary{}, err
+	}
+	return summary, nil
+}
+
 func (r *OTPRepository) Consume(appID, identifier, code, hash string) (otp.Otp, error) {
 	uid, err := uuid.Parse(appID)
 	if err != nil {

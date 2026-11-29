@@ -4,9 +4,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RegisterAdminRoutes registers the server-rendered admin panel.
+// RegisterAdminRoutes registers the server-rendered admin panel. The login
+// screen stays public; every other route requires the signed admin cookie.
 func RegisterAdminRoutes(router *gin.Engine, handler *AdminHandler) {
-	group := router.Group("/admin")
+	router.GET("/admin/login", handler.LoginPage)
+	router.POST("/admin/login", handler.Login)
+	router.POST("/admin/logout", handler.Logout)
+
+	group := router.Group("/admin", handler.RequireAdminAuth())
 	{
 		group.GET("", handler.Dashboard)
 		group.GET("/", handler.Dashboard)

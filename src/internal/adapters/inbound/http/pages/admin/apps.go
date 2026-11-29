@@ -30,6 +30,7 @@ func AppsList(apps []AppRow, meta PageMeta, errorMessage, successMessage string)
 			return err
 		}
 
+		showFilters := meta.Total > 0 || meta.Search != "" || meta.From != "" || meta.To != ""
 		w.Write([]byte(`<section class="card">
 	<div class="card-head">
 		<div>
@@ -37,18 +38,26 @@ func AppsList(apps []AppRow, meta PageMeta, errorMessage, successMessage string)
 			<span class="muted">`))
 		pages.WriteEscaped(w, meta.CountLabel("برنامه"))
 		w.Write([]byte(`</span>
-		</div>
-		<form method="GET" action="/admin/apps" class="filter-form filter-form-compact" data-auto-filter>
-			<div class="search-box">
-				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
-				<input type="search" name="q" value="`))
-		pages.WriteEscaped(w, meta.Search)
-		w.Write([]byte(`" placeholder="جستجو در نام، آدرس یا callback…" aria-label="جستجوی برنامه‌ها" />
+		</div>`))
+		if showFilters {
+			w.Write([]byte(`
+		<form method="GET" action="/admin/apps" class="filter-form filters-form" data-auto-filter>
+			<div class="filter-search">
+				<div class="search-box">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+					<input type="search" name="q" value="`))
+			pages.WriteEscaped(w, meta.Search)
+			w.Write([]byte(`" placeholder="جستجو در نام یا آدرس…" aria-label="جستجوی برنامه‌ها" />
+				</div>
 			</div>`))
-		dateRangeFields(w, "apps-date", meta.From, meta.To)
-		w.Write([]byte(`<button type="submit" class="btn btn-ghost">جستجو</button>
-			<button type="button" class="btn btn-ghost" data-clear-date-range>پیش‌فرض: همه زمان‌ها</button>
-		</form>
+			dateRangeFields(w, "apps-date", meta.From, meta.To)
+			w.Write([]byte(`<button type="button" class="btn btn-ghost filter-reset" data-clear-date-range>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M10 7V5h4v2M7 7l.7 12h8.6L17 7"/></svg>
+				حذف فیلترها
+			</button>
+		</form>`))
+		}
+		w.Write([]byte(`
 	</div>`))
 		if meta.FilterError != "" {
 			w.Write([]byte(`<p class="date-filter-error" role="alert">`))
@@ -107,12 +116,13 @@ func AppsList(apps []AppRow, meta PageMeta, errorMessage, successMessage string)
 						<div class="entity-copy">
 							<strong>`))
 			pages.WriteEscaped(w, a.Name)
-			w.Write([]byte(`</strong>
-							<small class="app-id copy-id"><span class="ltr mono">`))
-			pages.WriteEscaped(w, shortID(a.ID))
-			w.Write([]byte(`</span>`))
-			copyButton(w, a.ID, "شناسه برنامه")
-			w.Write([]byte(`</small>
+			w.Write([]byte(`</strong>`))
+			if a.Url != "" {
+				w.Write([]byte(`<small class="entity-url ltr">`))
+				pages.WriteEscaped(w, a.Url)
+				w.Write([]byte(`</small>`))
+			}
+			w.Write([]byte(`
 						</div>
 					</div>
 				</td>
@@ -143,7 +153,16 @@ func AppsList(apps []AppRow, meta PageMeta, errorMessage, successMessage string)
 			pages.WriteEscaped(w, a.CreatedAt)
 			w.Write([]byte(`</td>
 				<td>
-					<div class="row-actions">
+					<div class="row-actions">`))
+			if !a.CustomAuthEnabled && !a.AuthPageEnabled {
+				w.Write([]byte(`
+						<a href="/auth/login?app_id=`))
+				pages.WriteEscaped(w, a.ID)
+				w.Write([]byte(`" class="icon-action" target="_blank" rel="noopener noreferrer" title="باز کردن صفحه ورود" aria-label="باز کردن صفحه ورود">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V8a1.5 1.5 0 0 1 1.5-1.5H11"/></svg>
+						</a>`))
+			}
+			w.Write([]byte(`
 						<a href="/admin/apps/`))
 			pages.WriteEscaped(w, a.ID)
 			w.Write([]byte(`" class="icon-action" title="ویرایش برنامه" aria-label="ویرایش برنامه">
@@ -183,5 +202,6 @@ type AppRow struct {
 	SessionTimeout  int
 	InfiniteSession bool
 	AuthPageEnabled bool
+	CustomAuthEnabled bool
 	CreatedAt       string
 }

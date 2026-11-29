@@ -48,6 +48,34 @@ type DailyCount struct {
 	Count int64
 }
 
+// AppCount is the number of sessions belonging to one app.
+type AppCount struct {
+	AppID string
+	Count int64
+}
+
+// HourlyCount is the number of sessions created in one hour of the day.
+type HourlyCount struct {
+	Hour  int
+	Count int64
+}
+
+// OTPFailureStat is one identifier's failed OTP attempts.
+type OTPFailureStat struct {
+	AppID      string
+	Identifier string
+	Count      int64
+	LastAt     time.Time
+	IP         string
+}
+
+// OTPFailureSummary is the dashboard aggregate for wrong OTP codes.
+type OTPFailureSummary struct {
+	Total  int64
+	Unique int64
+	Rows   []OTPFailureStat
+}
+
 // SessionRepository is the outbound port for session persistence.
 type SessionRepository interface {
 	Create(s session.Session) (session.Session, error)
@@ -59,6 +87,8 @@ type SessionRepository interface {
 	LatestCreatedAt(appID, identifier string) (*time.Time, error)
 	Stats(appID, status string, now time.Time, since, until *time.Time) (SessionStats, error)
 	DailyCounts(appID, status string, since time.Time, until *time.Time) ([]DailyCount, error)
+	AppCounts(appID, status string, since, until *time.Time) ([]AppCount, error)
+	HourlyCounts(appID, status string, since, until *time.Time) ([]HourlyCount, error)
 	MarkActive(id string) error
 	Revoke(id string) error
 	RevokeMany(ids []string) error
@@ -71,6 +101,10 @@ type OTPRepository interface {
 	Create(o otp.Otp) (otp.Otp, error)
 	// Consume finds a matching, unused, unexpired OTP and marks it used.
 	Consume(appID, identifier, code, hash string) (otp.Otp, error)
+	// RecordFailure stores one failed verification for abuse tracking.
+	RecordFailure(a otp.Attempt) error
+	// FailureStats aggregates failed verifications for the dashboard.
+	FailureStats(appID string, since, until *time.Time, limit int) (OTPFailureSummary, error)
 }
 
 // OTTRepository is the outbound port for one-time ticket persistence.

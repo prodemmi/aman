@@ -227,6 +227,49 @@ func (r *SessionRepository) DailyCounts(appID, status string, since time.Time, u
 	return rows, nil
 }
 
+// AppCounts groups sessions per app for the dashboard breakdown chart.
+func (r *SessionRepository) AppCounts(appID, status string, since, until *time.Time) ([]outbound.AppCount, error) {
+	query := r.db.Table("sessions").
+		Select("app_id, count(*) AS count").
+		Where("deleted_at IS NULL")
+	query, args := filterSessionAggregate(query, appID, status, since, until)
+	var rows []outbound.AppCount
+	if err := query.Group("app_id").Order("count DESC").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	_ = args
+	return rows, nil
+}
+
+// HourlyCounts groups sessions by the hour of the day they were created.
+func (r *SessionRepository) HourlyCounts(appID, status string, since, until *time.Time) ([]outbound.HourlyCount, error) {
+	query := r.db.Table("sessions").
+		Select("EXTRACT(HOUR FROM created_at)::int AS hour, count(*) AS count").
+		Where("deleted_at IS NULL")
+	query, _ = filterSessionAggregate(query, appID, status, since, until)
+	var rows []outbound.HourlyCount
+	if err := query.Group("hour").Order("hour ASC").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func filterSessionAggregate(query *gorm.DB, appID, status string, since, until *time.Time) (*gorm.DB, []any) {
+	if appID != "" {
+		query = query.Where("app_id = ?", appID)
+	}
+	if since != nil {
+		query = query.Where("created_at >= ?", *since)
+	}
+	if until != nil {
+		query = query.Where("created_at < ?", *until)
+	}
+	if condition, args := sessionStatusFilter(status, time.Now()); condition != "" {
+		query = query.Where(condition, args...)
+	}
+	return query, nil
+}
+
 // sessionStatusFilter is shared by the session table and dashboard aggregates
 // so status categories use the same lifecycle semantics everywhere.
 func sessionStatusFilter(status string, now time.Time) (string, []any) {

@@ -256,6 +256,40 @@ func ToDomainOtp(m Otp) otp.Otp {
 	}
 }
 
+// ToModelOTPAttempt maps a failed OTP verification to its gorm model.
+func ToModelOTPAttempt(a otp.Attempt) OTPAttempt {
+	return OTPAttempt{
+		BaseModel: BaseModel{
+			ID:        a.ID,
+			CreatedAt: a.CreatedAt,
+		},
+		AppID:      a.AppID,
+		Identifier: a.Identifier,
+		IP:         a.IP,
+		Country:    a.Country,
+		City:       a.City,
+		Region:     a.Region,
+		Device:     a.Device,
+		UserAgent:  a.UserAgent,
+	}
+}
+
+// ToDomainOTPAttempt maps a gorm OTP attempt model to its domain entity.
+func ToDomainOTPAttempt(m OTPAttempt) otp.Attempt {
+	return otp.Attempt{
+		ID:         m.ID,
+		AppID:      m.AppID,
+		Identifier: m.Identifier,
+		IP:         m.IP,
+		Country:    m.Country,
+		City:       m.City,
+		Region:     m.Region,
+		Device:     m.Device,
+		UserAgent:  m.UserAgent,
+		CreatedAt:  m.CreatedAt,
+	}
+}
+
 // ToModelOTT maps a domain OTT to its gorm persistence model.
 func ToModelOTT(o ott.OTT) OTT {
 	return OTT{
