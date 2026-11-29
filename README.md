@@ -77,7 +77,7 @@ duration or infinite sessions, per-app session cookie (name, HttpOnly, Secure,
 SameSite), same-origin return redirect, callback/webhook URLs, and the full auth
 page appearance: layout, theme, font, text alignment, colors, logo mask and
 position, selectable ArCaptcha or Google reCAPTCHA v2, ordered multi-banner
-carousel, custom copy and a live preview in the admin form. Apps can also set a
+carousel and custom copy. Apps can also set a
 comma-separated ISO 3166-1 alpha-2 country allowlist; an empty list permits all
 countries.
 
