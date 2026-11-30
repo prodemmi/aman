@@ -7,15 +7,23 @@ import (
 	"github.com/a-h/templ"
 )
 
-// Developers renders the API reference for app developers. It combines the
-// browser flow used by the branded auth page with the JSON endpoints used by
-// apps that host their own login form, in a Swagger-like layout.
-func Developers() templ.Component {
+// Developers renders the integration guide and links to Swagger when at
+// least one custom-auth app exists.
+func Developers(hasCustomAuth bool) templ.Component {
 	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
 		w.Write([]byte(`<section class="page-head">	<div>
 		<h2>توسعه‌دهندگان</h2>
 	</div>
-	<span class="badge badge-info">نسخه ۱.۰</span>
+	<div class="page-head-actions">`))
+		if hasCustomAuth {
+			w.Write([]byte(`<a href="/swagger/index.html" class="btn btn-ghost" target="_blank" rel="noopener noreferrer">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H19v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+			Swagger
+		</a>`))
+		}
+		w.Write([]byte(`
+		<span class="badge badge-info">نسخه ۱.۰</span>
+	</div>
 </section>
 
 <div class="docs-layout">
@@ -55,7 +63,7 @@ func Developers() templ.Component {
 			<p>با <code>custom_auth_enabled=true</code>، درخواست‌های این برنامه به همه مسیرهای <code>/auth/**</code> با HTTP 404 پاسخ می‌گیرند؛ مسیرهای بدون شناسه برنامه نیز ۴۰۴ هستند. رابط کسب‌وکار باید خودش کد ورود را نمایش دهد و بک‌اند کسب‌وکار باید APIهای زیر را با هدر <code>APP-ID</code> فراخوانی کند. مسیرهای <code>/v1/auth/*</code> فعال می‌مانند.</p>
 			<ol class="docs-list">
 				<li><code>POST /v1/auth/send-otp</code> با <code>{"identifier":"…"}</code> کد را می‌فرستد و <code>otp_hash</code> رمزنگاری‌شده و احرازاصالت‌شده با <code>APP_SECRET</code> را برمی‌گرداند. اگر کپچا روشن است، توکن ویجت انتخاب‌شده را در <code>captcha_token</code> بفرستید. توکن OTP، برنامه، شناسه، User-Agent و انقضا را به هم متصل می‌کند؛ رکورد OTP سمت سرور همچنان مرجع یک‌بارمصرف بودن کد است.</li>
-				<li><code>POST /v1/auth/verify-otp</code> با <code>identifier</code>، <code>otp_code</code> و همان <code>otp_hash</code> کد را تایید می‌کند و نشست معلق، OTT یک‌بارمصرف و کوکی Aman را صادر می‌کند.</li>
+				<li><code>POST /v1/auth/verify-otp</code> با <code>identifier</code>، <code>otp_code</code> و همان <code>otp_hash</code> کد را تایید می‌کند و نشست فعال، OTT یک‌بارمصرف و کوکی Aman را صادر می‌کند. بک‌اند می‌تواند نشست را بلافاصله با <code>GET /v1/auth/check-login</code> و هدر <code>API-TOKEN</code> بررسی کند.</li>
 				<li>بک‌اند برنامه، <code>ott</code> را با <code>POST /v1/auth/verify-ott</code> مبادله می‌کند. پاسخ شامل توکن نشست و هویت تاییدشده است؛ برنامه باید نشست و کوکی مخصوص دامنه خودش را در سمت سرور ایجاد کند.</li>
 			</ol>
 			<p>توکن نشست را در کد مرورگر یا URL قرار ندهید. بک‌اند باید <code>User-Agent</code> کاربر را در درخواست‌های ارسال، تایید و بررسی نشست یکسان نگه دارد؛ توکن به همان مرورگر مقید است. این سرور CORS را فعال نمی‌کند؛ برای رابطی روی دامنه دیگر، API را از بک‌اند خود فراخوانی کنید، نه مستقیماً از JavaScript مرورگر.</p>

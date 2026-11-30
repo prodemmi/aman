@@ -107,6 +107,8 @@ type AuthUseCase interface {
 	Check(ctx context.Context, cmd CheckCommand) (*CheckResult, error)
 	VerifyOTT(ctx context.Context, cmd VerifyOTTCommand) (*Credentials, error)
 	Logout(ctx context.Context, cmd LogoutCommand) error
+	// OTPFailures aggregates failed OTP verifications for the dashboard.
+	OTPFailures(ctx context.Context, appID string, since, until *time.Time, limit int) (OTPFailureSummary, error)
 }
 
 // AppInput is the editable configuration of an app in the admin panel.
@@ -205,6 +207,8 @@ type SessionUseCase interface {
 	ListAll(ctx context.Context, filter SessionFilter) ([]session.Session, int64, error)
 	Stats(ctx context.Context, appID, status string, since, until *time.Time) (SessionStats, error)
 	DailyCounts(ctx context.Context, appID, status string, since time.Time, until *time.Time) ([]DailyCount, error)
+	AppCounts(ctx context.Context, appID, status string, since, until *time.Time) ([]AppCount, error)
+	HourlyCounts(ctx context.Context, appID, status string, since, until *time.Time) ([]HourlyCount, error)
 	Terminate(ctx context.Context, appID, identifier, id string) error
 	TerminateMany(ctx context.Context, appID, identifier string, ids []string) error
 	TerminateAll(ctx context.Context, appID, identifier string) error
@@ -228,4 +232,32 @@ type SessionStats struct {
 type DailyCount struct {
 	Day   time.Time
 	Count int64
+}
+
+// AppCount is the number of sessions belonging to one app.
+type AppCount struct {
+	AppID string
+	Count int64
+}
+
+// HourlyCount is the number of sessions created in one hour of the day.
+type HourlyCount struct {
+	Hour  int
+	Count int64
+}
+
+// OTPFailureStat is one identifier's failed OTP attempts.
+type OTPFailureStat struct {
+	AppID      string
+	Identifier string
+	Count      int64
+	LastAt     time.Time
+	IP         string
+}
+
+// OTPFailureSummary is the dashboard aggregate for wrong OTP codes.
+type OTPFailureSummary struct {
+	Total  int64
+	Unique int64
+	Rows   []OTPFailureStat
 }

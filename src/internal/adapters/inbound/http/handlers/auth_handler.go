@@ -75,7 +75,7 @@ func (h AuthHandler) SendOTP(c *gin.Context) {
 	})
 }
 
-// VerifyOTP verifies a code, creates the pending CAS session and issues an OTT.
+// VerifyOTP verifies a code, creates a CAS session and issues an OTT.
 // @Summary Verify OTP (CAS)
 // @Tags Auth
 // @Accept json
@@ -205,9 +205,9 @@ func (h AuthHandler) check(c *gin.Context, jsonResponse bool) {
 		return
 	}
 
-	token := sessionCookie(c, a)
+	token := c.GetHeader("API-TOKEN")
 	if token == "" {
-		token = c.GetHeader("API-TOKEN")
+		token = sessionCookie(c, a)
 	}
 	result, err := h.auth.Check(c.Request.Context(), inbound.CheckCommand{
 		AppID:        appID,
@@ -269,9 +269,9 @@ func (h AuthHandler) Logout(c *gin.Context) {
 		return
 	}
 
-	token := sessionCookie(c, a)
+	token := c.GetHeader("API-TOKEN")
 	if token == "" {
-		token = c.GetHeader("API-TOKEN")
+		token = sessionCookie(c, a)
 	}
 
 	if err := h.auth.Logout(c.Request.Context(), inbound.LogoutCommand{AppID: appID, SessionToken: token}); err != nil {

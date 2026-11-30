@@ -6,9 +6,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// Session lifecycle statuses. A session created after a successful OTP
-// verification waits for the app to exchange its OTT, so it starts as pending
-// and only becomes active once VerifyOTT succeeds.
+// Managed login creates a pending session until the app exchanges its OTT.
+// Custom login creates an active session as soon as the OTP is verified.
 const (
 	StatusPending = "pending"
 	StatusActive  = "active"

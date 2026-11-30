@@ -28,6 +28,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    env_file:
+      - path: src/.env
+        required: false
     environment:
       APP_ENV: development
       APP_SECRET: 2888ebd2eeff3d9150267b6bc3c56bb7a220a01505e8da6705cc50baa38c0b48

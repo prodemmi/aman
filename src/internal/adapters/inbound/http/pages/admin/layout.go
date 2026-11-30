@@ -24,7 +24,7 @@ func AdminLayout(title, active string, content templ.Component) templ.Component 
 	<title>`))
 		pages.WriteEscaped(w, title)
 		w.Write([]byte(` · Aman CAS</title>
-	<link rel="stylesheet" href="/static/css/admin.css?v=14" />
+	<link rel="stylesheet" href="/static/css/admin.css?v=15" />
 </head>
 <body>
 	<div class="shell">
@@ -207,6 +207,8 @@ func AdminLayout(title, active string, content templ.Component) templ.Component 
 			document.querySelectorAll('form[data-auto-filter]').forEach(function (form) {
 				var timer = null;
 				form.addEventListener('change', function (event) {
+					if (event.target.matches('input[type="search"]')) return;
+					window.clearTimeout(timer);
 					if (event.target && event.target.name === 'days') {
 						form.querySelectorAll('[data-jalali-date]').forEach(function (input) { input.value = ''; });
 					}
@@ -220,12 +222,7 @@ func AdminLayout(title, active string, content templ.Component) templ.Component 
 				});
 			});
 
-			// Date fields are Jalali text values; the compact calendar uses the
-			// browser's Persian-calendar Intl implementation and submits ISO-free
-			// year/month/day values for server-side conversion.
-			var persianCalendar = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', {
-				year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC'
-			});
+			// Jalali dates use the same conversion as the server-side filters.
 			function toFa(value) {
 				return String(value).replace(/[0-9]/g, function (digit) {
 					return '۰۱۲۳۴۵۶۷۸۹'.charAt(Number(digit));
@@ -235,22 +232,63 @@ func AdminLayout(title, active string, content templ.Component) templ.Component 
 				value = String(value);
 				return value.length < 2 ? '0' + value : value;
 			}
-			function jalaliParts(date) {
-				var parts = persianCalendar.formatToParts(date);
-				var result = {};
-				parts.forEach(function (part) {
-					if (part.type === 'year' || part.type === 'month' || part.type === 'day') result[part.type] = Number(part.value);
-				});
-				return result;
+			function intDiv(a, b) {
+				return Math.floor(a / b);
 			}
-			function gregorianForJalali(year, month, day) {
-				var guess = Date.UTC(year + 621, 2, 19);
-				for (var i = 0; i < 370; i++) {
-					var date = new Date(guess + i * 86400000);
-					var parts = jalaliParts(date);
-					if (parts.year === year && parts.month === month && parts.day === day) return date;
+			function gregorianToJalali(gy, gm, gd) {
+				var gDaysInMonth = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+				var jy = gy <= 1600 ? 0 : 979;
+				gy -= gy <= 1600 ? 621 : 1600;
+				var gy2 = gm > 2 ? gy + 1 : gy;
+				var days = 365 * gy + intDiv(gy2 + 3, 4) - intDiv(gy2 + 99, 100) +
+					intDiv(gy2 + 399, 400) - 80 + gd + gDaysInMonth[gm - 1];
+				jy += 33 * intDiv(days, 12053);
+				days %= 12053;
+				jy += 4 * intDiv(days, 1461);
+				days %= 1461;
+				if (days > 365) {
+					jy += intDiv(days - 1, 365);
+					days = (days - 1) % 365;
 				}
-				return null;
+				var jm = days < 186 ? 1 + intDiv(days, 31) : 7 + intDiv(days - 186, 30);
+				var jd = 1 + (days < 186 ? days % 31 : (days - 186) % 30);
+				return { year: jy, month: jm, day: jd };
+			}
+			function jalaliToGregorian(jy, jm, jd) {
+				jy += 1595;
+				var days = -355668 + 365 * jy + intDiv(jy, 33) * 8 + intDiv((jy % 33) + 3, 4) +
+					jd + (jm < 7 ? (jm - 1) * 31 : (jm - 7) * 30 + 186);
+				var gy = 400 * intDiv(days, 146097);
+				days %= 146097;
+				if (days > 36524) {
+					gy += 100 * intDiv(--days, 36524);
+					days %= 36524;
+					if (days >= 365) days++;
+				}
+				gy += 4 * intDiv(days, 1461);
+				days %= 1461;
+				if (days > 365) {
+					gy += intDiv(days - 1, 365);
+					days = (days - 1) % 365;
+				}
+				var gd = days + 1;
+				var leap = (gy % 4 === 0 && gy % 100 !== 0) || gy % 400 === 0;
+				var monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+				var gm = 1;
+				for (; gm <= 12; gm++) {
+					if (gd <= monthDays[gm - 1]) break;
+					gd -= monthDays[gm - 1];
+				}
+				return { year: gy, month: gm, day: gd };
+			}
+			function jalaliParts(date) {
+				return gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
+			}
+			function jalaliDayCount(year, month) {
+				var first = jalaliToGregorian(year, month, 1);
+				var next = month === 12 ? jalaliToGregorian(year + 1, 1, 1) : jalaliToGregorian(year, month + 1, 1);
+				return Math.round((Date.UTC(next.year, next.month - 1, next.day) -
+					Date.UTC(first.year, first.month - 1, first.day)) / 86400000);
 			}
 			function parseJalali(value) {
 				var ascii = String(value || '').replace(/[۰-۹٠-٩]/g, function (digit) {
@@ -259,26 +297,41 @@ func AdminLayout(title, active string, content templ.Component) templ.Component 
 						: String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit));
 				});
 				var match = ascii.trim().match(/^(\d{1,4})[/-](\d{1,2})[/-](\d{1,2})$/);
-				return match ? { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) } : null;
+				if (!match) return null;
+				var parts = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+				if (parts.year < 1 || parts.year > 9998) return null;
+				if (parts.month < 1 || parts.month > 12) return null;
+				if (parts.day < 1 || parts.day > jalaliDayCount(parts.year, parts.month)) return null;
+				return parts;
 			}
 			function jalaliText(parts) {
 				return toFa(parts.year + '/' + pad2(parts.month) + '/' + pad2(parts.day));
 			}
-			function renderCalendar(field, year, month) {
-				var calendar = field.querySelector('[data-jalali-calendar]');
-				var input = field.querySelector('[data-jalali-date]');
-				if (!calendar || !input) return;
-				var first = gregorianForJalali(year, month, 1);
-				var nextYear = month === 12 ? year + 1 : year;
-				var nextMonth = month === 12 ? 1 : month + 1;
-				var next = gregorianForJalali(nextYear, nextMonth, 1);
-				if (!first || !next) {
-					calendar.textContent = 'تقویم در این مرورگر پشتیبانی نمی‌شود.';
-					return;
-				}
-				var monthLabel = new Intl.DateTimeFormat('fa-IR-u-ca-persian-nu-latn', {
-					year: 'numeric', month: 'long', timeZone: 'UTC'
-				}).format(first);
+			var jalaliMonths = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
+				'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+			var activePicker = null;
+			function placeCalendar(calendar, input) {
+				var rect = input.getBoundingClientRect();
+				var width = calendar.offsetWidth;
+				var height = calendar.offsetHeight;
+				var left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+				var top = rect.bottom + 6;
+				if (top + height > window.innerHeight - 8) top = rect.top - height - 6;
+				calendar.style.left = left + 'px';
+				calendar.style.top = Math.max(8, Math.min(top, window.innerHeight - height - 8)) + 'px';
+			}
+			function closeCalendar(restoreFocus) {
+				if (!activePicker) return;
+				var picker = activePicker;
+				activePicker = null;
+				picker.calendar.hidden = true;
+				picker.toggle.setAttribute('aria-expanded', 'false');
+				if (restoreFocus) picker.toggle.focus({ preventScroll: true });
+			}
+			function renderCalendar(picker, year, month, focus) {
+				var calendar = picker.calendar;
+				var input = picker.input;
+				var first = jalaliToGregorian(year, month, 1);
 				var selected = parseJalali(input.value);
 				var today = jalaliParts(new Date());
 				var markup = '<div class="jalali-calendar-head">' +
@@ -286,7 +339,7 @@ func AdminLayout(title, active string, content templ.Component) templ.Component 
 					'<button type="button" class="jalali-calendar-nav" data-calendar-prev-year aria-label="سال قبل">«</button>' +
 					'<button type="button" class="jalali-calendar-nav" data-calendar-prev aria-label="ماه قبل">‹</button>' +
 					'</div>' +
-					'<span class="jalali-calendar-title">' + monthLabel + '</span>' +
+					'<span class="jalali-calendar-title" aria-live="polite">' + jalaliMonths[month - 1] + ' ' + toFa(year) + '</span>' +
 					'<div class="jalali-calendar-nav-group">' +
 					'<button type="button" class="jalali-calendar-nav" data-calendar-next aria-label="ماه بعد">›</button>' +
 					'<button type="button" class="jalali-calendar-nav" data-calendar-next-year aria-label="سال بعد">»</button>' +
@@ -294,9 +347,9 @@ func AdminLayout(title, active string, content templ.Component) templ.Component 
 				['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'].forEach(function (day) {
 					markup += '<span class="jalali-calendar-weekday">' + day + '</span>';
 				});
-				var offset = (first.getUTCDay() + 1) % 7;
+				var offset = (new Date(Date.UTC(first.year, first.month - 1, first.day)).getUTCDay() + 1) % 7;
 				for (var blank = 0; blank < offset; blank++) markup += '<span></span>';
-				var dayCount = Math.round((next.getTime() - first.getTime()) / 86400000);
+				var dayCount = jalaliDayCount(year, month);
 				for (var day = 1; day <= dayCount; day++) {
 					var isSelected = selected && selected.year === year && selected.month === month && selected.day === day;
 					var isToday = today.year === year && today.month === month && today.day === day;
@@ -304,72 +357,77 @@ func AdminLayout(title, active string, content templ.Component) templ.Component 
 						(isSelected ? ' is-selected' : '') +
 						(isToday ? ' is-today' : '') +
 						'" data-calendar-day="' + day + '" aria-label="' + toFa(year + '/' + pad2(month) + '/' + pad2(day)) + '"' +
-						(isSelected ? ' aria-current="date"' : '') + '>' + toFa(day) + '</button>';
+						(isToday ? ' aria-current="date"' : '') +
+						(isSelected ? ' aria-pressed="true"' : '') + '>' + toFa(day) + '</button>';
 				}
 				markup += '</div><div class="jalali-calendar-foot">' +
 					'<button type="button" class="jalali-calendar-action" data-calendar-today>امروز</button>' +
 					'<button type="button" class="jalali-calendar-action" data-calendar-clear>پاک کردن</button>' +
 					'</div>';
 				calendar.innerHTML = markup;
-				calendar.querySelector('[data-calendar-prev]').addEventListener('click', function () {
-					renderCalendar(field, month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1);
-				});
-				calendar.querySelector('[data-calendar-next]').addEventListener('click', function () {
-					renderCalendar(field, month === 12 ? year + 1 : year, nextMonth);
-				});
-				calendar.querySelector('[data-calendar-prev-year]').addEventListener('click', function () {
-					renderCalendar(field, year - 1, month);
-				});
-				calendar.querySelector('[data-calendar-next-year]').addEventListener('click', function () {
-					renderCalendar(field, year + 1, month);
-				});
-				calendar.querySelector('[data-calendar-today]').addEventListener('click', function () {
-					var current = jalaliParts(new Date());
-					input.value = jalaliText(current);
-					calendar.hidden = true;
+				function navigate(selector, nextYear, nextMonth) {
+					var button = calendar.querySelector(selector);
+					button.disabled = nextYear < 1 || nextYear > 9998;
+					button.addEventListener('click', function () {
+						renderCalendar(picker, nextYear, nextMonth, selector);
+					});
+				}
+				navigate('[data-calendar-prev]', month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1);
+				navigate('[data-calendar-next]', month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1);
+				navigate('[data-calendar-prev-year]', year - 1, month);
+				navigate('[data-calendar-next-year]', year + 1, month);
+
+				function selectDate(value) {
+					input.value = value;
+					closeCalendar(true);
 					input.dispatchEvent(new Event('change', { bubbles: true }));
+				}
+				calendar.querySelector('[data-calendar-today]').addEventListener('click', function () {
+					selectDate(jalaliText(today));
 				});
 				calendar.querySelector('[data-calendar-clear]').addEventListener('click', function () {
-					input.value = '';
-					calendar.hidden = true;
-					input.dispatchEvent(new Event('change', { bubbles: true }));
+					selectDate('');
 				});
 				calendar.querySelectorAll('[data-calendar-day]').forEach(function (button) {
 					button.addEventListener('click', function () {
-						input.value = jalaliText({ year: year, month: month, day: Number(button.dataset.calendarDay) });
-						calendar.hidden = true;
-						input.dispatchEvent(new Event('change', { bubbles: true }));
+						selectDate(jalaliText({ year: year, month: month, day: Number(button.dataset.calendarDay) }));
 					});
 				});
+				placeCalendar(calendar, input);
+				var focused = focus && calendar.querySelector(focus + ':enabled');
+				focused = focused || calendar.querySelector('.is-selected') || calendar.querySelector('.is-today') ||
+					calendar.querySelector('[data-calendar-day]');
+				if (focused) focused.focus({ preventScroll: true });
 			}
 			document.querySelectorAll('.jalali-date-field').forEach(function (field) {
 				var input = field.querySelector('[data-jalali-date]');
-				var calendar = field.querySelector('[data-jalali-calendar]');
 				var toggle = field.querySelector('[data-date-open]');
-				if (!input || !calendar || !toggle || !window.Intl || !Intl.DateTimeFormat.prototype.formatToParts) return;
-				toggle.addEventListener('click', function (event) {
-					event.stopPropagation();
+				if (!input || !toggle) return;
+				var calendar = document.getElementById(toggle.getAttribute('aria-controls'));
+				if (!calendar) return;
+				var picker = { input: input, calendar: calendar, toggle: toggle };
+				body.appendChild(calendar);
+				toggle.addEventListener('click', function () {
+					var wasOpen = activePicker === picker;
+					closeCalendar(false);
+					if (wasOpen) return;
 					var selected = parseJalali(input.value) || jalaliParts(new Date());
-					document.querySelectorAll('[data-jalali-calendar]:not([hidden])').forEach(function (other) {
-						if (other !== calendar) other.hidden = true;
-					});
+					activePicker = picker;
 					calendar.hidden = false;
-					renderCalendar(field, selected.year, selected.month);
-				});
-				input.addEventListener('focus', function () {
-					calendar.hidden = true;
+					toggle.setAttribute('aria-expanded', 'true');
+					renderCalendar(picker, selected.year, selected.month);
 				});
 			});
-			document.addEventListener('click', function (event) {
-				document.querySelectorAll('[data-jalali-calendar]:not([hidden])').forEach(function (calendar) {
-					if (!calendar.parentElement.contains(event.target)) calendar.hidden = true;
-				});
+			document.addEventListener('pointerdown', function (event) {
+				if (activePicker && !activePicker.calendar.contains(event.target) &&
+					!activePicker.toggle.contains(event.target)) closeCalendar(false);
 			});
+			window.addEventListener('resize', function () { closeCalendar(false); });
+			window.addEventListener('scroll', function (event) {
+				if (activePicker && event.target !== activePicker.calendar) closeCalendar(false);
+			}, true);
 			document.addEventListener('keydown', function (event) {
-				if (event.key !== 'Escape') return;
-				document.querySelectorAll('[data-jalali-calendar]:not([hidden])').forEach(function (calendar) {
-					calendar.hidden = true;
-				});
+				if (event.key === 'Escape') closeCalendar(true);
 			});
 			document.querySelectorAll('[data-clear-date-range]').forEach(function (button) {
 				button.addEventListener('click', function () {

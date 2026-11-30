@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -117,9 +118,9 @@ func (s *AuthService) SendOTP(ctx context.Context, cmd inbound.SendOTPCommand) (
 	}, nil
 }
 
-// VerifyOTP consumes a valid OTP, creates a pending CAS session and issues an
-// OTT the app can exchange for credentials. The session becomes active only
-// after VerifyOTT succeeds.
+// VerifyOTP consumes a valid OTP, creates a CAS session and issues an OTT.
+// Custom apps can use the session immediately. Managed sessions activate
+// when their app exchanges the OTT.
 func (s *AuthService) VerifyOTP(ctx context.Context, cmd inbound.VerifyOTPCommand) (*inbound.AuthResult, error) {
 	a, err := s.apps.FindByID(cmd.AppID)
 	if err != nil {
@@ -137,6 +138,9 @@ func (s *AuthService) VerifyOTP(ctx context.Context, cmd inbound.VerifyOTPComman
 
 	consumed, err := s.otps.Consume(appEntity.ID.String(), strings.TrimSpace(cmd.Identifier), cmd.Code, cmd.OTPHash)
 	if err != nil {
+		if errors.Is(err, otp.ErrWrongCode) {
+			s.recordFailure(appEntity, cmd, location)
+		}
 		return nil, err
 	}
 
@@ -158,6 +162,10 @@ func (s *AuthService) VerifyOTP(ctx context.Context, cmd inbound.VerifyOTPComman
 		lastLoginAt = latest
 	}
 
+	status := session.StatusPending
+	if appEntity.CustomAuthEnabled {
+		status = session.StatusActive
+	}
 	created, err := s.sessions.Create(session.Session{
 		AppID:       appEntity.ID,
 		Token:       token,
@@ -170,8 +178,8 @@ func (s *AuthService) VerifyOTP(ctx context.Context, cmd inbound.VerifyOTPComman
 		City:        location.City,
 		Region:      location.Region,
 		Device:      cmd.Device,
-		Status:      session.StatusPending,
-		IsLoggedIn:  false,
+		Status:      status,
+		IsLoggedIn:  appEntity.CustomAuthEnabled,
 		Infinite:    appEntity.InfiniteSession,
 		LastLoginAt: lastLoginAt,
 		ExpiresAt:   now.Add(ttl),
@@ -297,18 +305,18 @@ func (s *AuthService) VerifyOTT(ctx context.Context, cmd inbound.VerifyOTTComman
 		return nil, session.ErrForbidden
 	}
 	now := time.Now()
-	if !sess.Pending() && !sess.Active(now) {
+	if !sess.ExpiresAt.After(now) || (!sess.Pending() && !sess.Active(now)) {
 		return nil, session.ErrExpired
 	}
 
 	if err := s.otts.MarkUsed(ticket.ID.String()); err != nil {
 		return nil, err
 	}
-	if err := s.sessions.MarkActive(sess.ID.String()); err != nil {
-		return nil, err
+	if sess.Pending() {
+		if err := s.sessions.MarkActive(sess.ID.String()); err != nil {
+			return nil, err
+		}
 	}
-	sess.Status = session.StatusActive
-	sess.IsLoggedIn = true
 
 	a, err := s.apps.FindByID(cmd.AppID)
 	if err != nil {
@@ -355,6 +363,40 @@ func (s *AuthService) Logout(ctx context.Context, cmd inbound.LogoutCommand) err
 		})
 	}
 	return nil
+}
+
+// OTPFailures aggregates failed OTP verifications for the admin dashboard.
+func (s *AuthService) OTPFailures(_ context.Context, appID string, since, until *time.Time, limit int) (inbound.OTPFailureSummary, error) {
+	summary, err := s.otps.FailureStats(appID, since, until, limit)
+	if err != nil {
+		return inbound.OTPFailureSummary{}, err
+	}
+	rows := make([]inbound.OTPFailureStat, len(summary.Rows))
+	for i, row := range summary.Rows {
+		rows[i] = inbound.OTPFailureStat{
+			AppID:      row.AppID,
+			Identifier: row.Identifier,
+			Count:      row.Count,
+			LastAt:     row.LastAt,
+			IP:         row.IP,
+		}
+	}
+	return inbound.OTPFailureSummary{Total: summary.Total, Unique: summary.Unique, Rows: rows}, nil
+}
+
+// recordFailure stores a wrong-code attempt for abuse tracking. It is best
+// effort: a tracking failure must never change the authentication result.
+func (s *AuthService) recordFailure(a app.App, cmd inbound.VerifyOTPCommand, location outbound.IPLocation) {
+	_ = s.otps.RecordFailure(otp.Attempt{
+		AppID:      a.ID,
+		Identifier: strings.TrimSpace(cmd.Identifier),
+		IP:         cmd.IP,
+		Country:    location.Country,
+		City:       location.City,
+		Region:     location.Region,
+		Device:     cmd.Device,
+		UserAgent:  cmd.UserAgent,
+	})
 }
 
 func (s *AuthService) issueOTT(a *app.App, sess *session.Session) (string, error) {

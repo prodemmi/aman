@@ -77,6 +77,32 @@ func (s *SessionService) DailyCounts(_ context.Context, appID, status string, si
 	return counts, nil
 }
 
+// AppCounts returns the sessions-per-app series used by the dashboard chart.
+func (s *SessionService) AppCounts(_ context.Context, appID, status string, since, until *time.Time) ([]inbound.AppCount, error) {
+	rows, err := s.sessions.AppCounts(appID, status, since, until)
+	if err != nil {
+		return nil, err
+	}
+	counts := make([]inbound.AppCount, len(rows))
+	for i, row := range rows {
+		counts[i] = inbound.AppCount{AppID: row.AppID, Count: row.Count}
+	}
+	return counts, nil
+}
+
+// HourlyCounts returns the sessions-per-hour series used by the dashboard chart.
+func (s *SessionService) HourlyCounts(_ context.Context, appID, status string, since, until *time.Time) ([]inbound.HourlyCount, error) {
+	rows, err := s.sessions.HourlyCounts(appID, status, since, until)
+	if err != nil {
+		return nil, err
+	}
+	counts := make([]inbound.HourlyCount, len(rows))
+	for i, row := range rows {
+		counts[i] = inbound.HourlyCount{Hour: row.Hour, Count: row.Count}
+	}
+	return counts, nil
+}
+
 // Terminate revokes a single session owned by the identifier.
 func (s *SessionService) Terminate(ctx context.Context, appID, identifier, id string) error {
 	if err := s.ensureOwned(appID, identifier, id); err != nil {

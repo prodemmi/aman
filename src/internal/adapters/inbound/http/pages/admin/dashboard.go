@@ -20,20 +20,40 @@ type AppOption struct {
 	Name string
 }
 
+// AppUsage is one bar of the sessions-per-app chart.
+type AppUsage struct {
+	Name  string
+	Count int64
+}
+
+// OTPFailureRow is one identifier that entered wrong OTP codes.
+type OTPFailureRow struct {
+	Identifier string
+	AppName    string
+	IP         string
+	Count      int64
+	LastAt     string
+}
+
 // DashboardData is everything the admin dashboard renders.
 type DashboardData struct {
-	Apps        []AppOption
-	AppID       string
-	Status      string
-	Days        int
-	ChartDays   int
-	AllTime     bool
-	From        string
-	To          string
-	FilterError string
-	Stats       inbound.SessionStats
-	Daily       []inbound.DailyCount
-	Error       string
+	Apps             []AppOption
+	AppID            string
+	Status           string
+	Days             int
+	ChartDays        int
+	AllTime          bool
+	From             string
+	To               string
+	FilterError      string
+	Stats            inbound.SessionStats
+	Daily            []inbound.DailyCount
+	Hourly           []inbound.HourlyCount
+	AppUsage         []AppUsage
+	OTPFailureRows   []OTPFailureRow
+	OTPFailureTotal  int64
+	OTPFailureUnique int64
+	Error            string
 }
 
 func Dashboard(data DashboardData) templ.Component {
@@ -135,7 +155,7 @@ func Dashboard(data DashboardData) templ.Component {
 		w.Write([]byte(`</select>
 		</div>`))
 		dateRangeFields(w, "dashboard-date", data.From, data.To)
-		w.Write([]byte(`<button type="button" class="btn btn-ghost" data-clear-date-range>پیش‌فرض: همه زمان‌ها</button>
+		w.Write([]byte(`<button type="button" class="btn btn-ghost filter-reset" data-clear-date-range>پاک کردن بازه</button>
 	</form>`))
 		if data.FilterError != "" {
 			w.Write([]byte(`<p class="date-filter-error" role="alert">`))
@@ -202,6 +222,56 @@ func Dashboard(data DashboardData) templ.Component {
 		</div>
 	</section>
 </div>`))
+
+		otpAverage := int64(0)
+		if data.OTPFailureUnique > 0 {
+			otpAverage = int64(math.Round(float64(data.OTPFailureTotal) / float64(data.OTPFailureUnique)))
+		}
+
+		w.Write([]byte(`
+<div class="stats-grid stats-grid-4 dashboard-stats dashboard-alert-stats">
+	` + statCard("کدهای نادرست", data.OTPFailureTotal, "تلاش‌های ناموفق در بازه", "danger", iconAlert) + `
+	` + statCard("کاربران هدف", data.OTPFailureUnique, "شناسه‌های متمایز با کد نادرست", "warning", iconUsers) + `
+	` + statCard("میانگین تلاش", otpAverage, "کد نادرست به ازای هر کاربر", "neutral", iconRepeat) + `
+</div>
+
+<div class="dashboard-grid dashboard-grid-wide">
+	<section class="card chart-card">
+		<div class="card-head">
+			<div>
+				<h3>ورود به تفکیک ساعت</h3>
+				<span class="muted">` + rangeLabel + ` · ۲۴ ساعت شبانه‌روز</span>
+			</div>`))
+
+		peakHour, peakHourCount := hourPeak(data.Hourly)
+		if peakHourCount > 0 {
+			w.Write([]byte(`<span class="chart-badge">اوج <strong>` + faNum(strconv.FormatInt(peakHourCount, 10)) + `</strong><small>ساعت ` + faNum(strconv.Itoa(peakHour)) + `</small></span>`))
+		}
+		w.Write([]byte(`</div>`))
+		hourlyChart(w, data.Hourly)
+		w.Write([]byte(`</section>
+
+	<section class="card breakdown-card">
+		<div class="card-head">
+			<div>
+				<h3>نشست‌ها به تفکیک برنامه</h3>
+				<span class="muted">` + rangeLabel + ` · مجموع ` + faNum(strconv.FormatInt(data.Stats.Total, 10)) + ` نشست</span>
+			</div>
+		</div>`))
+		appUsageChart(w, data.AppUsage)
+		w.Write([]byte(`</section>
+</div>
+
+<section class="card">
+	<div class="card-head">
+		<div>
+			<h3>کاربران با کد نادرست</h3>
+			<span class="muted">شناسه‌هایی که بیشترین کد نادرست را وارد کرده‌اند · ` + rangeLabel + `</span>
+		</div>
+		<span class="chart-badge">مجموع <strong>` + faNum(strconv.FormatInt(data.OTPFailureTotal, 10)) + `</strong></span>
+	</div>`))
+		otpFailureTable(w, data.OTPFailureRows)
+		w.Write([]byte(`</section>`))
 		return nil
 	})
 }
@@ -261,7 +331,9 @@ func areaChart(w io.Writer, daily []inbound.DailyCount, maxCount int64) error {
 		if i%step != 0 && i != len(daily)-1 {
 			continue
 		}
-		w.Write([]byte(`<span>` + faNum(day.Day.Format("01/02")) + `</span>`))
+		year, month, date := day.Day.Date()
+		_, jalaliMonth, jalaliDay := toJalali(year, int(month), date)
+		w.Write([]byte(`<span>` + faNum(fmt.Sprintf("%02d/%02d", jalaliMonth, jalaliDay)) + `</span>`))
 	}
 	w.Write([]byte(`</div>`))
 	return nil
@@ -301,6 +373,127 @@ func weekdayChart(w io.Writer, daily []inbound.DailyCount) {
 		</div>`))
 	}
 	w.Write([]byte(`</div></div>`))
+}
+
+// hourPeak returns the busiest hour and its session count.
+func hourPeak(hourly []inbound.HourlyCount) (int, int64) {
+	var counts [24]int64
+	for _, row := range hourly {
+		if row.Hour >= 0 && row.Hour < len(counts) {
+			counts[row.Hour] += row.Count
+		}
+	}
+	peak, peakCount := 0, int64(0)
+	for hour, count := range counts {
+		if count > peakCount {
+			peak, peakCount = hour, count
+		}
+	}
+	return peak, peakCount
+}
+
+// hourlyChart renders a compact 24-column bar chart of logins per hour.
+func hourlyChart(w io.Writer, hourly []inbound.HourlyCount) {
+	var counts [24]int64
+	var total int64
+	for _, row := range hourly {
+		if row.Hour >= 0 && row.Hour < len(counts) {
+			counts[row.Hour] += row.Count
+			total += row.Count
+		}
+	}
+	if total == 0 {
+		w.Write([]byte(`<div class="filter-empty">در این بازه نشستی ثبت نشده است.</div>`))
+		return
+	}
+	var maxCount int64
+	for _, count := range counts {
+		if count > maxCount {
+			maxCount = count
+		}
+	}
+	w.Write([]byte(`<div class="hourly-chart" role="img" aria-label="تعداد ورود در ساعت‌های شبانه‌روز">`))
+	for hour, count := range counts {
+		height := 0
+		if maxCount > 0 {
+			height = int(math.Round(float64(count) / float64(maxCount) * 100))
+		}
+		w.Write([]byte(`<div class="hourly-column" title="ساعت ` + faNum(strconv.Itoa(hour)) + `: ` + faNum(strconv.FormatInt(count, 10)) + ` نشست">
+			<span class="hourly-bar-wrap"><span class="hourly-bar" aria-hidden="true" style="height:` + strconv.Itoa(height) + `%"></span></span>`))
+		if hour%3 == 0 {
+			w.Write([]byte(`<span class="hourly-label">` + faNum(strconv.Itoa(hour)) + `</span>`))
+		} else {
+			w.Write([]byte(`<span class="hourly-label"></span>`))
+		}
+		w.Write([]byte(`</div>`))
+	}
+	w.Write([]byte(`</div>`))
+}
+
+// appUsageChart renders one horizontal bar per app.
+func appUsageChart(w io.Writer, usage []AppUsage) {
+	if len(usage) == 0 {
+		w.Write([]byte(`<div class="filter-empty">در این بازه نشستی ثبت نشده است.</div>`))
+		return
+	}
+	var maxCount int64
+	for _, row := range usage {
+		if row.Count > maxCount {
+			maxCount = row.Count
+		}
+	}
+	if maxCount <= 0 {
+		maxCount = 1
+	}
+	w.Write([]byte(`<div class="usage-list">`))
+	for _, row := range usage {
+		percent := int(math.Round(float64(row.Count) / float64(maxCount) * 100))
+		w.Write([]byte(`<div class="usage-row">
+			<div class="usage-head"><span>`))
+		pages.WriteEscaped(w, row.Name)
+		w.Write([]byte(`</span><strong>` + faNum(strconv.FormatInt(row.Count, 10)) + `</strong></div>
+			<div class="progress"><span class="progress-fill tone-info" style="width:` + strconv.Itoa(percent) + `%"></span></div>
+		</div>`))
+	}
+	w.Write([]byte(`</div>`))
+}
+
+// otpFailureTable lists the identifiers with the most wrong OTP attempts.
+func otpFailureTable(w io.Writer, rows []OTPFailureRow) {
+	if len(rows) == 0 {
+		w.Write([]byte(`<div class="filter-empty">در این بازه کد نادرستی ثبت نشده است.</div>`))
+		return
+	}
+	w.Write([]byte(`<div class="table-wrap">
+	<table class="table otp-failure-table">
+		<thead>
+			<tr>
+				<th>شناسه کاربر</th>
+				<th>برنامه</th>
+				<th>IP</th>
+				<th>تعداد تلاش</th>
+				<th>آخرین تلاش</th>
+			</tr>
+		</thead>
+		<tbody>`))
+	for _, row := range rows {
+		w.Write([]byte(`<tr>
+			<td><strong class="table-strong ltr">`))
+		pages.WriteEscaped(w, row.Identifier)
+		w.Write([]byte(`</strong></td>
+			<td>`))
+		pages.WriteEscaped(w, row.AppName)
+		w.Write([]byte(`</td>
+			<td class="ltr mono nowrap">`))
+		pages.WriteEscaped(w, orDash(row.IP))
+		w.Write([]byte(`</td>
+			<td><span class="badge badge-warning">` + faNum(strconv.FormatInt(row.Count, 10)) + `</span></td>
+			<td class="nowrap">`))
+		pages.WriteEscaped(w, row.LastAt)
+		w.Write([]byte(`</td>
+		</tr>`))
+	}
+	w.Write([]byte(`</tbody></table></div>`))
 }
 
 // donut renders the status split as a conic-gradient ring plus a center total.
@@ -438,4 +631,6 @@ const (
 	iconToday    = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M8 13h3v3H8z"/></svg>`
 	iconUsers    = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3.2 2.7-5 5.5-5s4.9 1.8 5.5 5"/><path d="M15.5 6.2a3 3 0 0 1 0 5.6M17 14.4c2 .5 3.2 2 3.5 4.1"/></svg>`
 	iconInfinite = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15.5c-2 0-3.5-1.6-3.5-3.5S5 8.5 7 8.5c3.4 0 6.6 7 10 7 2 0 3.5-1.6 3.5-3.5S19 8.5 17 8.5c-3.4 0-6.6 7-10 7z"/></svg>`
+	iconAlert    = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5L21 20H3L12 4.5z"/><path d="M12 10v4M12 17h.01"/></svg>`
+	iconRepeat   = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V6.5A1.5 1.5 0 0 1 5.5 5H18l-3-3M20 15v2.5a1.5 1.5 0 0 1-1.5 1.5H6l3 3"/></svg>`
 )

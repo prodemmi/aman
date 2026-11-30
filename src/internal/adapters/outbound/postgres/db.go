@@ -44,7 +44,7 @@ func NewDB() (*gorm.DB, error) {
 		return nil, err
 	}
 
-	if err := db.AutoMigrate(&pgmodels.App{}, &pgmodels.Session{}, &pgmodels.Otp{}, &pgmodels.OTT{}); err != nil {
+	if err := db.AutoMigrate(&pgmodels.App{}, &pgmodels.Session{}, &pgmodels.Otp{}, &pgmodels.OTT{}, &pgmodels.OTPAttempt{}); err != nil {
 		return nil, err
 	}
 

@@ -13,17 +13,17 @@ import (
 
 // PageMeta describes server-side table filters and pagination.
 type PageMeta struct {
-	BasePath string
-	Search   string
-	Status   string
-	AppID    string
-	From     string
-	To       string
+	BasePath    string
+	Search      string
+	Status      string
+	AppID       string
+	From        string
+	To          string
 	FilterError string
-	Page     int
-	Pages    int
-	Total    int64
-	PageSize int
+	Page        int
+	Pages       int
+	Total       int64
+	PageSize    int
 }
 
 // PageWindow returns up to five page numbers around the current page.
@@ -92,10 +92,18 @@ func dateRangeField(w io.Writer, id, label, value, name string) {
 	w.Write([]byte(`" value="`))
 	pages.WriteEscaped(w, value)
 	w.Write([]byte(`" placeholder="۱۴۰۵/۰۱/۰۱" inputmode="numeric" autocomplete="off" data-jalali-date />
-		<button type="button" class="icon-action date-picker-toggle" data-date-open aria-label="انتخاب تاریخ" title="انتخاب تاریخ">
+		<button type="button" class="icon-action date-picker-toggle" data-date-open aria-expanded="false" aria-haspopup="dialog" aria-controls="`))
+	pages.WriteEscaped(w, id+"-calendar")
+	w.Write([]byte(`" aria-label="`))
+	pages.WriteEscaped(w, label)
+	w.Write([]byte(`">
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M7.5 3.5v3M16.5 3.5v3M3.5 9h17"/></svg>
 		</button>
-		<div class="jalali-calendar" data-jalali-calendar hidden></div>
+		<div class="jalali-calendar" role="dialog" aria-label="`))
+	pages.WriteEscaped(w, label)
+	w.Write([]byte(`" id="`))
+	pages.WriteEscaped(w, id+"-calendar")
+	w.Write([]byte(`" hidden></div>
 	</div>
 </div>`))
 }

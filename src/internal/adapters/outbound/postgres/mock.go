@@ -76,6 +76,8 @@ type MockSessionRepository struct {
 	LatestCreatedAtFn              func(appID, identifier string) (*time.Time, error)
 	StatsFn                        func(appID, status string, now time.Time, since, until *time.Time) (outbound.SessionStats, error)
 	DailyCountsFn                  func(appID, status string, since time.Time, until *time.Time) ([]outbound.DailyCount, error)
+	AppCountsFn                    func(appID, status string, since, until *time.Time) ([]outbound.AppCount, error)
+	HourlyCountsFn                 func(appID, status string, since, until *time.Time) ([]outbound.HourlyCount, error)
 	MarkActiveFn                   func(id string) error
 	RevokeFn                       func(id string) error
 	RevokeManyFn                   func(ids []string) error
@@ -146,6 +148,20 @@ func (m *MockSessionRepository) DailyCounts(appID, status string, since time.Tim
 	return nil, nil
 }
 
+func (m *MockSessionRepository) AppCounts(appID, status string, since, until *time.Time) ([]outbound.AppCount, error) {
+	if m.AppCountsFn != nil {
+		return m.AppCountsFn(appID, status, since, until)
+	}
+	return nil, nil
+}
+
+func (m *MockSessionRepository) HourlyCounts(appID, status string, since, until *time.Time) ([]outbound.HourlyCount, error) {
+	if m.HourlyCountsFn != nil {
+		return m.HourlyCountsFn(appID, status, since, until)
+	}
+	return nil, nil
+}
+
 func (m *MockSessionRepository) MarkActive(id string) error {
 	if m.MarkActiveFn != nil {
 		return m.MarkActiveFn(id)
@@ -182,8 +198,10 @@ func (m *MockSessionRepository) DeleteExpired(before time.Time) error {
 }
 
 type MockOTPRepository struct {
-	CreateFn  func(o otp.Otp) (otp.Otp, error)
-	ConsumeFn func(appID, identifier, code, hash string) (otp.Otp, error)
+	CreateFn        func(o otp.Otp) (otp.Otp, error)
+	ConsumeFn       func(appID, identifier, code, hash string) (otp.Otp, error)
+	RecordFailureFn func(a otp.Attempt) error
+	FailureStatsFn  func(appID string, since, until *time.Time, limit int) (outbound.OTPFailureSummary, error)
 }
 
 func (m *MockOTPRepository) Create(o otp.Otp) (otp.Otp, error) {
@@ -198,6 +216,20 @@ func (m *MockOTPRepository) Consume(appID, identifier, code, hash string) (otp.O
 		return m.ConsumeFn(appID, identifier, code, hash)
 	}
 	return otp.Otp{}, otp.ErrNotFound
+}
+
+func (m *MockOTPRepository) RecordFailure(a otp.Attempt) error {
+	if m.RecordFailureFn != nil {
+		return m.RecordFailureFn(a)
+	}
+	return nil
+}
+
+func (m *MockOTPRepository) FailureStats(appID string, since, until *time.Time, limit int) (outbound.OTPFailureSummary, error) {
+	if m.FailureStatsFn != nil {
+		return m.FailureStatsFn(appID, since, until, limit)
+	}
+	return outbound.OTPFailureSummary{}, nil
 }
 
 type MockOTTRepository struct {

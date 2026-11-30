@@ -28,18 +28,20 @@ const (
 // AdminHandler manages apps and sessions through the server-rendered admin
 // panel. There is no admin JSON API.
 type AdminHandler struct {
-	apps         inbound.AppUseCase
-	sessions     inbound.SessionUseCase
-	auth         inbound.AuthUseCase
-	loginLimiter *middleware.RateLimiter
+	apps          inbound.AppUseCase
+	sessions      inbound.SessionUseCase
+	auth          inbound.AuthUseCase
+	loginLimiter  *middleware.RateLimiter
+	adminSessions *adminSessions
 }
 
 func NewAdminHandler(apps inbound.AppUseCase, sessions inbound.SessionUseCase, auth inbound.AuthUseCase) *AdminHandler {
 	return &AdminHandler{
-		apps:         apps,
-		sessions:     sessions,
-		auth:         auth,
-		loginLimiter: middleware.NewRateLimiter(8, 5*time.Minute),
+		apps:          apps,
+		sessions:      sessions,
+		auth:          auth,
+		loginLimiter:  middleware.NewRateLimiter(8, 5*time.Minute),
+		adminSessions: &adminSessions{expires: make(map[string]time.Time)},
 	}
 }
 
@@ -64,17 +66,24 @@ func (h AdminHandler) AppsList(c *gin.Context) {
 	rows := make([]adminpages.AppRow, len(apps))
 	for i, a := range apps {
 		rows[i] = adminpages.AppRow{
-			ID:              a.ID.String(),
-			Name:            a.Name,
-			Url:             a.Url,
-			CallbackURL:     a.CallbackURL,
-			OTPChannel:      otpChannelLabel(a.OTPChannel),
-			OTPExpire:       int(a.OTPExpire.Seconds()),
-			OTTExpire:       int(a.OTTExpire.Seconds()),
-			SessionTimeout:  int(a.SessionTimeout.Seconds()),
-			InfiniteSession: a.InfiniteSession,
-			AuthPageEnabled: a.AuthPageEnabled,
-			CreatedAt:       adminpages.FormatDateTime(a.CreatedAt),
+			ID:                a.ID.String(),
+			Name:              a.Name,
+			Url:               a.Url,
+			CallbackURL:       a.CallbackURL,
+			WebhookURL:        a.WebhookURL,
+			OTPChannel:        otpChannelLabel(a.OTPChannel),
+			OTPLength:         a.OTPLength,
+			OTPCharset:        otpCharsetLabel(a.OTPCharset),
+			OTPExpire:         int(a.OTPExpire.Seconds()),
+			OTTExpire:         int(a.OTTExpire.Seconds()),
+			SessionTimeout:    int(a.SessionTimeout.Seconds()),
+			InfiniteSession:   a.InfiniteSession,
+			SessionCookieName: a.SessionCookieName,
+			AuthPageEnabled:   a.AuthPageEnabled,
+			CustomAuthEnabled: a.CustomAuthEnabled,
+			AuthPageURL:       a.AuthPageURL,
+			AllowedCountries:  strings.Join(a.AllowedCountries, "، "),
+			CreatedAt:         adminpages.FormatDateTime(a.CreatedAt),
 		}
 	}
 
@@ -125,12 +134,11 @@ func (h AdminHandler) NewApp(c *gin.Context) {
 
 // CreateApp creates a new app from the admin form.
 func (h AdminHandler) CreateApp(c *gin.Context) {
-	created, err := h.apps.Create(c.Request.Context(), parseAppInput(c))
-	if err != nil {
+	if _, err := h.apps.Create(c.Request.Context(), parseAppInput(c)); err != nil {
 		redirectError(c, "/admin/apps/new", err.Error())
 		return
 	}
-	c.Redirect(http.StatusFound, "/admin/apps/"+created.ID.String()+"?success=created")
+	c.Redirect(http.StatusFound, "/admin/apps?success=created")
 }
 
 // EditApp renders the edit app form.
@@ -248,7 +256,25 @@ func (h AdminHandler) Guide(c *gin.Context) {
 
 // Developers renders the API reference for app developers.
 func (h AdminHandler) Developers(c *gin.Context) {
-	render(c, "توسعه‌دهندگان", "/admin/developers", adminpages.Developers())
+	hasCustomAuth, err := h.hasCustomAuth(c)
+	if err != nil {
+		redirectNotFound(c)
+		return
+	}
+	render(c, "توسعه‌دهندگان", "/admin/developers", adminpages.Developers(hasCustomAuth))
+}
+
+func (h AdminHandler) hasCustomAuth(c *gin.Context) (bool, error) {
+	apps, err := h.apps.List(c.Request.Context())
+	if err != nil {
+		return false, err
+	}
+	for _, a := range apps {
+		if a.CustomAuthEnabled {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // Dashboard renders the stats dashboard with an app filter and charts.
@@ -312,19 +338,67 @@ func (h AdminHandler) Dashboard(c *gin.Context) {
 		chartDays = daysBetween(counts, chartEnd)
 	}
 
+	appCounts, err := h.sessions.AppCounts(c.Request.Context(), appID, status, since, until)
+	if err != nil {
+		redirectNotFound(c)
+		return
+	}
+	hourly, err := h.sessions.HourlyCounts(c.Request.Context(), appID, status, since, until)
+	if err != nil {
+		redirectNotFound(c)
+		return
+	}
+	failures, err := h.auth.OTPFailures(c.Request.Context(), appID, since, until, 8)
+	if err != nil {
+		redirectNotFound(c)
+		return
+	}
+
+	appNames := make(map[string]string, len(apps))
+	for _, a := range apps {
+		appNames[a.ID.String()] = a.Name
+	}
+	usage := make([]adminpages.AppUsage, len(appCounts))
+	for i, row := range appCounts {
+		name := appNames[row.AppID]
+		if name == "" {
+			name = "برنامه حذف‌شده"
+		}
+		usage[i] = adminpages.AppUsage{Name: name, Count: row.Count}
+	}
+	failureRows := make([]adminpages.OTPFailureRow, len(failures.Rows))
+	for i, row := range failures.Rows {
+		name := appNames[row.AppID]
+		if name == "" {
+			name = "برنامه حذف‌شده"
+		}
+		failureRows[i] = adminpages.OTPFailureRow{
+			Identifier: row.Identifier,
+			AppName:    name,
+			IP:         row.IP,
+			Count:      row.Count,
+			LastAt:     adminpages.FormatDateTime(row.LastAt),
+		}
+	}
+
 	render(c, "داشبورد", "/admin", adminpages.Dashboard(adminpages.DashboardData{
-		Apps:        toAppOptions(apps),
-		AppID:       appID,
-		Status:      status,
-		Days:        days,
-		AllTime:     allTime,
-		From:        dateFrom,
-		To:          dateTo,
-		FilterError: filterError,
-		Stats:       stats,
-		Daily:       fillDaily(counts, chartStart(chartSince, counts, chartEnd), chartDays),
-		ChartDays:   chartDays,
-		Error:       c.Query("error"),
+		Apps:             toAppOptions(apps),
+		AppID:            appID,
+		Status:           status,
+		Days:             days,
+		AllTime:          allTime,
+		From:             dateFrom,
+		To:               dateTo,
+		FilterError:      filterError,
+		Stats:            stats,
+		Daily:            fillDaily(counts, chartStart(chartSince, counts, chartEnd), chartDays),
+		ChartDays:        chartDays,
+		Hourly:           hourly,
+		AppUsage:         usage,
+		OTPFailureRows:   failureRows,
+		OTPFailureTotal:  failures.Total,
+		OTPFailureUnique: failures.Unique,
+		Error:            c.Query("error"),
 	}))
 }
 
@@ -571,6 +645,17 @@ func otpChannelLabel(channel string) string {
 		return "موبایل و ایمیل"
 	default:
 		return "پیامک"
+	}
+}
+
+func otpCharsetLabel(charset string) string {
+	switch charset {
+	case app.OTPCharsetAlpha:
+		return "فقط حرف"
+	case app.OTPCharsetAlphanumeric:
+		return "حرف و عدد"
+	default:
+		return "فقط عدد"
 	}
 }
 

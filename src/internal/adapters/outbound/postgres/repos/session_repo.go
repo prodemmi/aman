@@ -230,14 +230,13 @@ func (r *SessionRepository) DailyCounts(appID, status string, since time.Time, u
 // AppCounts groups sessions per app for the dashboard breakdown chart.
 func (r *SessionRepository) AppCounts(appID, status string, since, until *time.Time) ([]outbound.AppCount, error) {
 	query := r.db.Table("sessions").
-		Select("app_id, count(*) AS count").
+		Select("app_id::text AS app_id, count(*) AS count").
 		Where("deleted_at IS NULL")
-	query, args := filterSessionAggregate(query, appID, status, since, until)
+	query = filterSessionAggregate(query, appID, status, since, until)
 	var rows []outbound.AppCount
 	if err := query.Group("app_id").Order("count DESC").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	_ = args
 	return rows, nil
 }
 
@@ -246,7 +245,7 @@ func (r *SessionRepository) HourlyCounts(appID, status string, since, until *tim
 	query := r.db.Table("sessions").
 		Select("EXTRACT(HOUR FROM created_at)::int AS hour, count(*) AS count").
 		Where("deleted_at IS NULL")
-	query, _ = filterSessionAggregate(query, appID, status, since, until)
+	query = filterSessionAggregate(query, appID, status, since, until)
 	var rows []outbound.HourlyCount
 	if err := query.Group("hour").Order("hour ASC").Scan(&rows).Error; err != nil {
 		return nil, err
@@ -254,7 +253,7 @@ func (r *SessionRepository) HourlyCounts(appID, status string, since, until *tim
 	return rows, nil
 }
 
-func filterSessionAggregate(query *gorm.DB, appID, status string, since, until *time.Time) (*gorm.DB, []any) {
+func filterSessionAggregate(query *gorm.DB, appID, status string, since, until *time.Time) *gorm.DB {
 	if appID != "" {
 		query = query.Where("app_id = ?", appID)
 	}
@@ -267,7 +266,7 @@ func filterSessionAggregate(query *gorm.DB, appID, status string, since, until *
 	if condition, args := sessionStatusFilter(status, time.Now()); condition != "" {
 		query = query.Where(condition, args...)
 	}
-	return query, nil
+	return query
 }
 
 // sessionStatusFilter is shared by the session table and dashboard aggregates
@@ -288,13 +287,21 @@ func sessionStatusFilter(status string, now time.Time) (string, []any) {
 }
 
 func (r *SessionRepository) MarkActive(id string) error {
-	return r.db.Model(&pgmodels.Session{}).
-		Where("id = ?", id).
+	now := time.Now()
+	result := r.db.Model(&pgmodels.Session{}).
+		Where("id = ? AND status = ? AND expires_at > ?", id, session.StatusPending, now).
 		Updates(map[string]any{
 			"status":       session.StatusActive,
 			"is_logged_in": true,
-			"updated_at":   time.Now(),
-		}).Error
+			"updated_at":   now,
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return session.ErrForbidden
+	}
+	return nil
 }
 
 func (r *SessionRepository) Revoke(id string) error {

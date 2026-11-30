@@ -3,8 +3,8 @@ package httpadapter
 import (
 	"io/fs"
 	"net/http"
-	"os"
 	"strings"
+	"time"
 
 	"aman/docs"
 	"aman/internal/adapters/inbound/http/handlers"
@@ -62,43 +62,49 @@ func RegisterRoutes(
 		c.Redirect(http.StatusFound, handlers.NotFoundPath)
 	})
 
+	// Rate limits blunt OTP and credential brute-force attempts. They are
+	// in-memory per instance; a multi-instance deployment should back the
+	// limiter with Redis. Admin login has its own limiter in the admin package.
+	sendLimiter := middleware.NewRateLimiter(10, 10*time.Minute)
+	verifyLimiter := middleware.NewRateLimiter(20, 10*time.Minute)
+	ticketLimiter := middleware.NewRateLimiter(30, time.Minute)
+	readLimiter := middleware.NewRateLimiter(120, time.Minute)
+
 	// Browser auth flow (CAS branded pages). This is what apps redirect to.
-	authPages := engine.Group("/auth").Use(authPageHandler.RequireManagedAuth())
+	authPages := engine.Group("/auth")
+	managedAuth := authPageHandler.RequireManagedAuth()
 	{
-		authPages.GET("/login", authPageHandler.Login)
-		authPages.GET("/verify-otp", authPageHandler.VerifyOTPPage)
-		authPages.POST("/send-otp", authPageHandler.SendOTP)
-		authPages.POST("/verify-otp", authPageHandler.VerifyOTP)
-		authPages.GET("/check", authPageHandler.Check)
-		authPages.GET("/logout", authPageHandler.Logout)
-		authPages.POST("/logout", authPageHandler.Logout)
+		authPages.GET("/login", readLimiter.Middleware(), managedAuth, authPageHandler.Login)
+		authPages.GET("/verify-otp", readLimiter.Middleware(), managedAuth, authPageHandler.VerifyOTPPage)
+		authPages.POST("/send-otp", sendLimiter.Middleware(), managedAuth, authPageHandler.SendOTP)
+		authPages.POST("/verify-otp", verifyLimiter.Middleware(), managedAuth, authPageHandler.VerifyOTP)
+		authPages.GET("/check", readLimiter.Middleware(), managedAuth, authPageHandler.Check)
+		authPages.GET("/logout", readLimiter.Middleware(), managedAuth, authPageHandler.Logout)
+		authPages.POST("/logout", readLimiter.Middleware(), managedAuth, authPageHandler.Logout)
 	}
 
 	v1 := engine.Group("/v1")
 
-	auth := v1.Group("/auth").Use(gin.HandlerFunc(appMiddleware))
+	auth := v1.Group("/auth")
+	resolveApp := gin.HandlerFunc(appMiddleware)
 	{
-		auth.POST("/send-otp", authHandler.SendOTP)
-		auth.POST("/verify-otp", authHandler.VerifyOTP)
-		auth.POST("/verify-ott", authHandler.VerifyOTT)
-		auth.GET("/check", authHandler.Check)
-		auth.GET("/check-login", authHandler.CheckLogin)
-		auth.GET("/me", gin.HandlerFunc(jwtMiddleware), authHandler.Me)
-		auth.POST("/logout", authHandler.Logout)
-		auth.DELETE("/logout", authHandler.Logout)
+		auth.POST("/send-otp", sendLimiter.Middleware(), resolveApp, authHandler.SendOTP)
+		auth.POST("/verify-otp", verifyLimiter.Middleware(), resolveApp, authHandler.VerifyOTP)
+		auth.POST("/verify-ott", ticketLimiter.Middleware(), resolveApp, authHandler.VerifyOTT)
+		auth.GET("/check", readLimiter.Middleware(), resolveApp, authHandler.Check)
+		auth.GET("/check-login", readLimiter.Middleware(), resolveApp, authHandler.CheckLogin)
+		auth.GET("/me", readLimiter.Middleware(), resolveApp, gin.HandlerFunc(jwtMiddleware), authHandler.Me)
+		auth.POST("/logout", readLimiter.Middleware(), resolveApp, authHandler.Logout)
+		auth.DELETE("/logout", readLimiter.Middleware(), resolveApp, authHandler.Logout)
 	}
 
 	// A user can list and terminate their own sessions. CAS does not manage
 	// users: ownership is proven by the app + identifier of the session token.
-	user := v1.Group("/user").Use(gin.HandlerFunc(appMiddleware), gin.HandlerFunc(jwtMiddleware))
+	user := v1.Group("/user").Use(readLimiter.Middleware(), resolveApp, gin.HandlerFunc(jwtMiddleware))
 	{
 		user.GET("/sessions", sessionHandler.Index)
 		user.DELETE("/sessions", sessionHandler.DeleteBatch)
 		user.DELETE("/sessions/:id", sessionHandler.Delete)
-	}
-
-	if os.Getenv("APP_ENV") != "production" {
-		RegisterSwaggerRoutes(engine)
 	}
 }
 
@@ -106,9 +112,8 @@ func isAuthRoutePath(path string) bool {
 	return path == "/auth" || strings.HasPrefix(path, "/auth/")
 }
 
-// RegisterSwaggerRoutes exposes the generated OpenAPI docs. It is never
-// registered in production.
-func RegisterSwaggerRoutes(engine *gin.Engine) {
+// RegisterSwaggerRoutes exposes the generated OpenAPI docs behind admin access.
+func RegisterSwaggerRoutes(engine *gin.Engine, access []gin.HandlerFunc) {
 	docs.SwaggerInfo.BasePath = "/"
-	engine.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerfiles.Handler))
+	engine.GET("/swagger/*any", append(access, ginSwagger.WrapHandler(swaggerfiles.Handler))...)
 }

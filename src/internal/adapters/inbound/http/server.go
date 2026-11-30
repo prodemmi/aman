@@ -50,6 +50,7 @@ func NewServer(
 
 	// Admin panel routes (/admin/*) - server-rendered, Persian, no JSON API.
 	admin.RegisterAdminRoutes(engine, adminHandler)
+	RegisterSwaggerRoutes(engine, adminHandler.SwaggerAccess())
 
 	s := &Server{engine: engine}
 	lc.Append(fx.Hook{

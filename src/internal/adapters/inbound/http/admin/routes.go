@@ -1,17 +1,20 @@
 package admin
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 )
 
 // RegisterAdminRoutes registers the server-rendered admin panel. The login
-// screen stays public; every other route requires the signed admin cookie.
+// screen is public and the management routes require a valid admin session.
 func RegisterAdminRoutes(router *gin.Engine, handler *AdminHandler) {
-	router.GET("/admin/login", handler.LoginPage)
-	router.POST("/admin/login", handler.Login)
-	router.POST("/admin/logout", handler.Logout)
+	panel := router.Group("/admin", adminRequestProtection())
+	panel.GET("/login", handler.LoginPage)
+	panel.POST("/login", handler.Login)
+	panel.POST("/logout", handler.Logout)
 
-	group := router.Group("/admin", handler.RequireAdminAuth())
+	group := panel.Group("", handler.RequireAdminAuth())
 	{
 		group.GET("", handler.Dashboard)
 		group.GET("/", handler.Dashboard)
@@ -30,4 +33,15 @@ func RegisterAdminRoutes(router *gin.Engine, handler *AdminHandler) {
 		group.GET("/guide", handler.Guide)
 		group.GET("/developers", handler.Developers)
 	}
+}
+
+// SwaggerAccess limits the API reference to admins with a custom-auth app.
+func (h *AdminHandler) SwaggerAccess() []gin.HandlerFunc {
+	return []gin.HandlerFunc{adminRequestProtection(), h.RequireAdminAuth(), func(c *gin.Context) {
+		if enabled, err := h.hasCustomAuth(c); err != nil || !enabled {
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
+		c.Next()
+	}}
 }

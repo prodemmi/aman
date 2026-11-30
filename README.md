@@ -32,8 +32,11 @@ app backend ──► POST /v1/auth/verify-ott {ott}
   page while retaining the managed browser flow.
 - **Custom** (`custom_auth_enabled=true`): Aman returns HTTP 404 for
   `/auth/**` requests for that app. The app owns its UI and calls the `/v1/auth`
-  API from its backend. Verify the returned OTT server-side and create the
-  app's own session cookie; do not expose `session_token` to browser code.
+  API from its backend. A successful OTP verification activates the CAS
+  session immediately. Use `GET /v1/auth/check-login` with `API-TOKEN`
+  to confirm the session, or exchange the OTT for the verified identity and
+  establish an app-owned session. Keep the session token on the backend and
+  preserve the same user agent throughout the flow.
 
 The API server does not configure CORS. Cross-origin browser code should call
 the app backend rather than Aman directly.
@@ -67,7 +70,7 @@ JSON API (requires the `APP-ID` header):
 
 Admin panel (server-rendered, Persian):
 
-- `/admin` – dashboard with per-app stats, daily chart and status breakdown
+- `/admin` – session trends, app and status breakdowns, and failed OTP attempts
 - `/admin/apps` – list/create/edit/delete apps with search and pagination
 - `/admin/sessions` – list/filter/revoke sessions with search and pagination
 
@@ -95,7 +98,7 @@ keys is rejected rather than bypassed.
 When Aman is behind a reverse proxy, set `TRUSTED_PROXIES` to the proxy IPs or
 CIDRs (comma-separated), for example `10.0.0.10,10.0.1.0/24`. The default is
 empty, which disables forwarded-IP trust; untrusted `X-Forwarded-For` values
-cannot influence geo-fencing.
+cannot influence geo-fencing or per-client rate limits.
 
 ## Architecture
 
@@ -137,7 +140,12 @@ cp src/.env.example src/.env
 docker compose up --build
 ```
 
-Swagger is only registered outside `production` (`APP_ENV != production`).
+Set `ADMIN_PASSWORD` in `src/.env` to enable login at `/admin`. The username
+defaults to `admin` and can be changed with `ADMIN_USERNAME`. Swagger is available
+to signed-in admins when at least one app uses custom authentication.
+
+Admin sessions and API rate limits are held in memory per Aman instance.
+Rate-limited requests return HTTP 429 with a `Retry-After` header.
 
 OTP delivery falls back to logging in development. Set `SMTP_*` for email and
 `SMS_GATEWAY_URL` for SMS in production.

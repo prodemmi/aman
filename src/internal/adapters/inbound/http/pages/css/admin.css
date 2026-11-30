@@ -234,6 +234,35 @@ svg {
     opacity: 1;
 }
 
+.sidebar-bottom {
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.sidebar-bottom .nav {
+    padding-top: 0;
+    border-top: none;
+}
+
+.logout-form {
+    margin-top: 6px;
+}
+
+.logout-link {
+    width: 100%;
+    color: #fca5a5;
+    background: transparent;
+    border: none;
+    text-align: start;
+    cursor: pointer;
+}
+
+.logout-link:hover {
+    color: #ffffff;
+    background: rgba(240, 68, 56, 0.18);
+}
+
 .sidebar-foot {
     display: flex;
     align-items: center;
@@ -1291,8 +1320,9 @@ input[type="color"]::-webkit-color-swatch {
 }
 
 .dashboard-filter {
-    margin-bottom: 20px;
-    padding: 16px 20px;
+    margin-bottom: 18px;
+    padding: 14px 16px;
+    background: linear-gradient(180deg, #ffffff, #fbfcfe);
 }
 
 .dashboard-grid {
@@ -1767,9 +1797,17 @@ code {
 /* ---------- form header, conditional sections and tooltips ---------- */
 
 .form-head {
+    position: sticky;
+    top: 56px;
+    z-index: 25;
     align-items: center;
     flex-wrap: wrap;
     gap: 12px;
+    margin: -8px -4px 14px;
+    padding: 8px 4px;
+    background: rgba(244, 246, 251, 0.94);
+    border-radius: 0 0 12px 12px;
+    backdrop-filter: blur(10px);
 }
 
 .form-head-actions {
@@ -1873,15 +1911,16 @@ code {
 /* ---------- filters shared by dashboard and sessions ---------- */
 
 .filters-card {
-    margin-bottom: 20px;
-    padding: 16px 20px;
+    margin-bottom: 18px;
+    padding: 14px 16px;
+    background: linear-gradient(180deg, #ffffff, #fbfcfe);
 }
 
 .filters-form {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
     align-items: end;
-    gap: 14px;
+    gap: 10px 12px;
 }
 
 .filters-form .field {
@@ -1891,12 +1930,19 @@ code {
 .filters-form .field label {
     display: flex;
     align-items: center;
-    margin-bottom: 5px;
-    font-size: 0.76rem;
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 600;
 }
 
 .filters-form .search-box {
     width: 100%;
+}
+
+.filters-form .filter-reset {
+    height: 38px;
+    align-self: end;
 }
 
 .filter-search {
@@ -2100,7 +2146,7 @@ code {
 }
 
 .jalali-date-field input {
-    padding-inline-start: 42px;
+    padding-inline-end: 40px;
     direction: ltr;
     text-align: left;
     font-variant-numeric: tabular-nums;
@@ -2122,16 +2168,59 @@ code {
 }
 
 .jalali-calendar {
-    position: absolute;
-    inset-inline-start: 0;
-    top: calc(100% + 6px);
-    z-index: 70;
-    width: 280px;
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1200;
+    width: min(300px, calc(100vw - 16px));
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+    overscroll-behavior: contain;
     padding: 12px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
     border-radius: 12px;
     box-shadow: var(--shadow-md);
+}
+
+.jalali-calendar-nav-group {
+    display: flex;
+    gap: 4px;
+}
+
+.jalali-calendar-title {
+    flex: 1;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.jalali-calendar-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+.jalali-calendar-action {
+    padding: 5px 10px;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border: 1px solid #bfdbfe;
+    border-radius: 7px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.jalali-calendar-action:hover {
+    background: #dbeafe;
+}
+
+.jalali-calendar-day.is-today {
+    border-color: var(--primary);
+    font-weight: 700;
 }
 
 .jalali-calendar-head {
@@ -2188,6 +2277,16 @@ code {
     color: var(--primary);
     background: var(--primary-soft);
     border-color: #bfdbfe;
+}
+
+.jalali-calendar button:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+}
+
+.jalali-calendar-nav:disabled {
+    opacity: 0.4;
+    cursor: default;
 }
 
 .date-filter-error {
@@ -2623,6 +2722,90 @@ code {
 
 .dashboard-stats {
     align-items: stretch;
+}
+
+.page-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dashboard-alert-stats {
+    margin-top: 2px;
+}
+
+.hourly-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 190px;
+    padding: 18px 20px 12px;
+}
+
+.hourly-column {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    height: 100%;
+    min-width: 0;
+}
+
+.hourly-bar-wrap {
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    flex: 1;
+}
+
+.hourly-bar {
+    width: 100%;
+    min-height: 2px;
+    background: linear-gradient(180deg, #2563eb, #60a5fa);
+    border-radius: 4px 4px 2px 2px;
+}
+
+.hourly-label {
+    height: 12px;
+    color: var(--muted);
+    font-size: 0.62rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.usage-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px 20px;
+}
+
+.usage-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.usage-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.8rem;
+}
+
+.usage-head strong {
+    font-variant-numeric: tabular-nums;
+}
+
+.otp-failure-table td,
+.otp-failure-table th {
+    font-size: 0.8rem;
+}
+
+.drawer-actions-split {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
 
 .stat-card {

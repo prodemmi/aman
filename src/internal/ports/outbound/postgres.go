@@ -99,7 +99,8 @@ type SessionRepository interface {
 // OTPRepository is the outbound port for OTP persistence.
 type OTPRepository interface {
 	Create(o otp.Otp) (otp.Otp, error)
-	// Consume finds a matching, unused, unexpired OTP and marks it used.
+	// Consume verifies and consumes an unused, unexpired challenge.
+	// It returns otp.ErrWrongCode when the challenge exists and the code differs.
 	Consume(appID, identifier, code, hash string) (otp.Otp, error)
 	// RecordFailure stores one failed verification for abuse tracking.
 	RecordFailure(a otp.Attempt) error

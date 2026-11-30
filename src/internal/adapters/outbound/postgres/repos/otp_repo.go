@@ -1,6 +1,7 @@
 package repos
 
 import (
+	"crypto/subtle"
 	"time"
 
 	"github.com/google/uuid"
@@ -54,10 +55,11 @@ func (r *OTPRepository) FailureStats(appID string, since, until *time.Time, limi
 	}
 
 	var summary outbound.OTPFailureSummary
-	if err := r.db.Raw(`SELECT count(*) AS total, count(DISTINCT (app_id, identifier)) AS unique FROM otp_attempts WHERE `+where, args...).Scan(&summary).Error; err != nil {
+	if err := r.db.Raw(`SELECT count(*), count(DISTINCT (app_id, identifier)) FROM otp_attempts WHERE `+where, args...).
+		Row().Scan(&summary.Total, &summary.Unique); err != nil {
 		return outbound.OTPFailureSummary{}, err
 	}
-	if err := r.db.Raw(`SELECT app_id, identifier, count(*) AS count, max(created_at) AS last_at, max(ip) AS ip FROM otp_attempts WHERE `+where+` GROUP BY app_id, identifier ORDER BY count DESC, last_at DESC LIMIT ?`, append(args, limit)...).Scan(&summary.Rows).Error; err != nil {
+	if err := r.db.Raw(`SELECT app_id::text AS app_id, identifier, count(*) AS count, max(created_at) AS last_at, (array_agg(ip ORDER BY created_at DESC, id DESC))[1] AS ip FROM otp_attempts WHERE `+where+` GROUP BY app_id, identifier ORDER BY count DESC, last_at DESC LIMIT ?`, append(args, limit)...).Scan(&summary.Rows).Error; err != nil {
 		return outbound.OTPFailureSummary{}, err
 	}
 	return summary, nil
@@ -73,7 +75,6 @@ func (r *OTPRepository) Consume(appID, identifier, code, hash string) (otp.Otp, 
 	result := r.db.
 		Where("app_id = ?", uid).
 		Where("identifier = ?", identifier).
-		Where("code = ?", code).
 		Where("used = ?", false).
 		Where("hash = ?", hash).
 		Where("expire_at > ?", time.Now()).
@@ -84,12 +85,16 @@ func (r *OTPRepository) Consume(appID, identifier, code, hash string) (otp.Otp, 
 		}
 		return otp.Otp{}, result.Error
 	}
+	if subtle.ConstantTimeCompare([]byte(code), []byte(m.Code)) != 1 {
+		return otp.Otp{}, otp.ErrWrongCode
+	}
 
 	// Flip the flag conditionally so two concurrent verifications cannot both
 	// consume the same code and create two sessions.
+	now := time.Now()
 	result = r.db.Model(&pgmodels.Otp{}).
-		Where("id = ? AND used = ?", m.ID, false).
-		Updates(map[string]any{"used": true, "updated_at": time.Now()})
+		Where("id = ? AND used = ? AND expire_at > ?", m.ID, false, now).
+		Updates(map[string]any{"used": true, "updated_at": now})
 	if result.Error != nil {
 		return otp.Otp{}, result.Error
 	}

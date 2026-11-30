@@ -22,25 +22,37 @@ import (
 )
 
 func TestOTPToOTTCredentialsFlow(t *testing.T) {
+	t.Run("managed session activates on ticket exchange", func(t *testing.T) {
+		testOTPToOTTCredentialsFlow(t, false)
+	})
+	t.Run("custom session activates on code verification", func(t *testing.T) {
+		testOTPToOTTCredentialsFlow(t, true)
+	})
+}
+
+func testOTPToOTTCredentialsFlow(t *testing.T, customAuth bool) {
+	t.Helper()
 	appID := uuid.New()
 	sessionID := uuid.New()
 	userAgent := "test-agent"
 	identifier := "user@example.com"
 
 	appEntity := app.App{
-		ID:               appID,
-		Name:             "Test",
-		Url:              "https://app.example.com",
-		CallbackURL:      "https://app.example.com/auth/callback",
-		OTPChannel:       app.OTPChannelEmail,
-		OTPExpire:        time.Minute,
-		OTTExpire:        30 * time.Second,
-		SessionTimeout:   time.Hour,
-		AllowedCountries: []string{"CA"},
+		ID:                appID,
+		Name:              "Test",
+		Url:               "https://app.example.com",
+		CallbackURL:       "https://app.example.com/auth/callback",
+		OTPChannel:        app.OTPChannelEmail,
+		OTPExpire:         time.Minute,
+		OTTExpire:         30 * time.Second,
+		SessionTimeout:    time.Hour,
+		CustomAuthEnabled: customAuth,
+		AllowedCountries:  []string{"CA"},
 	}
 
 	var issued ott.OTT
 	var createdSession session.Session
+	var failures []otp.Attempt
 	apps := &postgres.MockAppRepository{
 		FindByIDFn: func(id string) (*app.App, error) {
 			require.Equal(t, appID.String(), id)
@@ -56,17 +68,17 @@ func TestOTPToOTTCredentialsFlow(t *testing.T) {
 		},
 		FindByIDFn: func(id string) (*session.Session, error) {
 			require.Equal(t, sessionID.String(), id)
-			s := session.Session{
-				ID:          sessionID,
-				AppID:       appID,
-				Token:       appID.String() + ":" + identifier,
-				Identifier:  identifier,
-				Email:       identifier,
-				IsLoggedIn:  true,
-				LastLoginAt: ptrTime(time.Now()),
-				ExpiresAt:   time.Now().Add(time.Hour),
-			}
-			return &s, nil
+			return &createdSession, nil
+		},
+		FindByTokenFn: func(token string) (*session.Session, error) {
+			require.Equal(t, createdSession.Token, token)
+			return &createdSession, nil
+		},
+		MarkActiveFn: func(id string) error {
+			require.Equal(t, sessionID.String(), id)
+			require.False(t, customAuth)
+			createdSession.Status = session.StatusActive
+			return nil
 		},
 	}
 
@@ -74,9 +86,15 @@ func TestOTPToOTTCredentialsFlow(t *testing.T) {
 		ConsumeFn: func(gotAppID, gotIdentifier, code, hash string) (otp.Otp, error) {
 			require.Equal(t, appID.String(), gotAppID)
 			require.Equal(t, identifier, gotIdentifier)
-			require.Equal(t, "12345", code)
 			require.NotEmpty(t, hash)
+			if code != "12345" {
+				return otp.Otp{}, otp.ErrWrongCode
+			}
 			return otp.Otp{AppID: appID, Identifier: identifier, Code: code}, nil
+		},
+		RecordFailureFn: func(attempt otp.Attempt) error {
+			failures = append(failures, attempt)
+			return nil
 		},
 	}
 
@@ -120,28 +138,48 @@ func TestOTPToOTTCredentialsFlow(t *testing.T) {
 	require.Equal(t, app.OTPChannelEmail, challenge.Channel)
 	require.Len(t, notifier.Emails, 1)
 
-	result, err := svc.VerifyOTP(ctx, inbound.VerifyOTPCommand{
+	verify := inbound.VerifyOTPCommand{
 		AppID:      appID.String(),
 		Identifier: identifier,
-		Code:       "12345",
+		Code:       "54321",
 		OTPHash:    challenge.OTPHash,
 		UserAgent:  userAgent,
 		IP:         "203.0.113.4",
-	})
+	}
+	_, err = svc.VerifyOTP(ctx, verify)
+	require.ErrorIs(t, err, otp.ErrWrongCode)
+	require.Len(t, failures, 1)
+	require.Equal(t, appID, failures[0].AppID)
+	require.Equal(t, identifier, failures[0].Identifier)
+	require.Equal(t, verify.IP, failures[0].IP)
+
+	verify.Code = "12345"
+	result, err := svc.VerifyOTP(ctx, verify)
 	require.NoError(t, err)
+	require.Len(t, failures, 1)
 	require.Equal(t, "https://app.example.com/auth/callback?ott="+result.OTT, result.RedirectURL)
 	require.Equal(t, "CA", createdSession.Country)
 	require.Equal(t, "Toronto", createdSession.City)
 	require.Equal(t, "Ontario", createdSession.Region)
 
+	ticket := result.OTT
+	check, err := svc.Check(ctx, inbound.CheckCommand{AppID: appID.String(), SessionToken: result.Session.Token, UserAgent: userAgent})
+	require.NoError(t, err)
+	require.Equal(t, customAuth, check.Authenticated)
+	if customAuth {
+		ticket = check.OTT
+	}
+
 	creds, err := svc.VerifyOTT(ctx, inbound.VerifyOTTCommand{
-		AppID: appID.String(),
-		OTT:   result.OTT,
+		AppID:     appID.String(),
+		OTT:       ticket,
+		UserAgent: userAgent,
 	})
 	require.NoError(t, err)
 	require.Equal(t, identifier, creds.Identifier)
 	require.Equal(t, sessionID.String(), creds.SessionID)
 	require.Equal(t, appID.String()+":"+identifier, creds.SessionToken)
+	require.True(t, createdSession.Active(time.Now()))
 }
 
 func TestSendOTPRejectsIdentifierForWrongChannel(t *testing.T) {
@@ -211,5 +249,3 @@ type staticGeoIP struct {
 func (s staticGeoIP) Lookup(string) (outbound.IPLocation, error) {
 	return s.location, s.err
 }
-
-func ptrTime(t time.Time) *time.Time { return &t }

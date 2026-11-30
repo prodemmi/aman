@@ -26,56 +26,60 @@ func SessionsList(sessions []SessionRow, meta PageMeta, apps []AppOption, errorM
 		}
 
 		// Filters use the same compact card layout as the dashboard. They
-		// apply themselves as soon as a value changes.
-		w.Write([]byte(`<section class="card filters-card">
+		// apply themselves as soon as a value changes. An empty list with no
+		// active filter has nothing to filter, so the card stays hidden.
+		showFilters := meta.Total > 0 || meta.Search != "" || meta.Status != "" || meta.AppID != "" || meta.From != "" || meta.To != ""
+		if showFilters {
+			w.Write([]byte(`<section class="card filters-card">
 	<form method="GET" action="/admin/sessions" class="filter-form filters-form" data-auto-filter>
 		<div class="field filter-search">
 			<label for="sessions-q">جستجو</label>
 			<div class="search-box">
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
 				<input type="search" id="sessions-q" name="q" value="`))
-		pages.WriteEscaped(w, meta.Search)
-		w.Write([]byte(`" placeholder="کاربر، IP، شهر یا مرورگر…" />
+			pages.WriteEscaped(w, meta.Search)
+			w.Write([]byte(`" placeholder="کاربر، IP، شهر یا مرورگر…" />
 			</div>
 		</div>
 		<div class="field">
 			<label for="sessions-app">برنامه</label>
 			<select id="sessions-app" name="app_id">
 				<option value="">همه برنامه‌ها</option>`))
-		for _, option := range apps {
-			w.Write([]byte(`<option value="`))
-			pages.WriteEscaped(w, option.ID)
-			w.Write([]byte(`"`))
-			if option.ID == meta.AppID {
-				w.Write([]byte(` selected`))
+			for _, option := range apps {
+				w.Write([]byte(`<option value="`))
+				pages.WriteEscaped(w, option.ID)
+				w.Write([]byte(`"`))
+				if option.ID == meta.AppID {
+					w.Write([]byte(` selected`))
+				}
+				w.Write([]byte(`>`))
+				pages.WriteEscaped(w, option.Name)
+				w.Write([]byte(`</option>`))
 			}
-			w.Write([]byte(`>`))
-			pages.WriteEscaped(w, option.Name)
-			w.Write([]byte(`</option>`))
-		}
-		w.Write([]byte(`</select>
+			w.Write([]byte(`</select>
 		</div>
 		<div class="field">
 			<label for="sessions-status">وضعیت</label>
 			<select id="sessions-status" name="status">
 				<option value="">همه وضعیت‌ها</option>`))
-		writeStatusOption(w, "active", "فعال", meta.Status)
-		writeStatusOption(w, "pending", "معلق", meta.Status)
-		writeStatusOption(w, "expired", "منقضی", meta.Status)
-		writeStatusOption(w, "revoked", "باطل‌شده", meta.Status)
-		w.Write([]byte(`</select>
+			writeStatusOption(w, "active", "فعال", meta.Status)
+			writeStatusOption(w, "pending", "معلق", meta.Status)
+			writeStatusOption(w, "expired", "منقضی", meta.Status)
+			writeStatusOption(w, "revoked", "باطل‌شده", meta.Status)
+			w.Write([]byte(`</select>
 		</div>`))
-		dateRangeFields(w, "sessions-date", meta.From, meta.To)
-		w.Write([]byte(`<button type="button" class="btn btn-ghost" data-clear-date-range>پیش‌فرض: همه زمان‌ها</button>
+			dateRangeFields(w, "sessions-date", meta.From, meta.To)
+			w.Write([]byte(`<a href="/admin/sessions" class="btn btn-ghost filter-reset">حذف فیلترها</a>
 	</form>`))
-		if meta.FilterError != "" {
-			w.Write([]byte(`<p class="date-filter-error" role="alert">`))
-			pages.WriteEscaped(w, meta.FilterError)
-			w.Write([]byte(`</p>`))
+			if meta.FilterError != "" {
+				w.Write([]byte(`<p class="date-filter-error" role="alert">`))
+				pages.WriteEscaped(w, meta.FilterError)
+				w.Write([]byte(`</p>`))
+			}
+			w.Write([]byte(`
+</section>`))
 		}
 		w.Write([]byte(`
-</section>
-
 <section class="card">
 	<div class="card-head">
 		<div>
@@ -129,11 +133,7 @@ func SessionsList(sessions []SessionRow, meta PageMeta, apps []AppOption, errorM
 			w.Write([]byte(`<tr>
 				<td><strong class="ltr table-strong">`))
 			pages.WriteEscaped(w, s.Identifier)
-			w.Write([]byte(`</strong><small class="copy-id"><span class="ltr mono">`))
-			pages.WriteEscaped(w, shortID(s.ID))
-			w.Write([]byte(`</span>`))
-			copyButton(w, s.ID, "شناسه نشست")
-			w.Write([]byte(`</small></td>
+			w.Write([]byte(`</strong></td>
 				<td><strong class="table-strong">`))
 			pages.WriteEscaped(w, s.AppName)
 			w.Write([]byte(`</strong></td>

@@ -13,11 +13,12 @@ import (
 // credential and OTP brute-force attempts on a single instance; a multi-instance
 // deployment should replace it with a shared store (Redis).
 type RateLimiter struct {
-	mu     sync.Mutex
-	hits   map[string]*rateBucket
-	limit  int
-	window time.Duration
-	now    func() time.Time
+	mu        sync.Mutex
+	hits      map[string]*rateBucket
+	limit     int
+	window    time.Duration
+	now       func() time.Time
+	nextSweep time.Time
 }
 
 type rateBucket struct {
@@ -41,13 +42,16 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 	}
 }
 
+const maxRateBuckets = 65536
+
 // Allow reports whether key is still inside its current window.
 func (l *RateLimiter) Allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	now := l.now()
-	if len(l.hits) > 4096 {
+	if !now.Before(l.nextSweep) {
+		l.nextSweep = now.Add(time.Second)
 		for k, bucket := range l.hits {
 			if !now.Before(bucket.reset) {
 				delete(l.hits, k)
@@ -57,6 +61,9 @@ func (l *RateLimiter) Allow(key string) bool {
 
 	bucket := l.hits[key]
 	if bucket == nil || !now.Before(bucket.reset) {
+		if bucket == nil && len(l.hits) >= maxRateBuckets {
+			return false
+		}
 		l.hits[key] = &rateBucket{count: 1, reset: now.Add(l.window)}
 		return true
 	}

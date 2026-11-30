@@ -43,8 +43,8 @@ func TestParseJalaliRangeRejectsInvalidAndReversedRanges(t *testing.T) {
 
 func TestDateRangeControlsAppearOnAdminTablesAndDashboard(t *testing.T) {
 	components := map[string]templ.Component{
-		"apps table":     AppsList(nil, PageMeta{BasePath: "/admin/apps"}, "", ""),
-		"sessions table": SessionsList(nil, PageMeta{BasePath: "/admin/sessions"}, nil, "", ""),
+		"apps table":     AppsList([]AppRow{{ID: "app-1", Name: "demo"}}, PageMeta{BasePath: "/admin/apps", Total: 1}, "", ""),
+		"sessions table": SessionsList([]SessionRow{{ID: "sess-1", Identifier: "09120000000"}}, PageMeta{BasePath: "/admin/sessions", Total: 1}, nil, "", ""),
 		"dashboard":      Dashboard(DashboardData{}),
 	}
 	for name, component := range components {
@@ -57,8 +57,30 @@ func TestDateRangeControlsAppearOnAdminTablesAndDashboard(t *testing.T) {
 			if got := strings.Count(html, `data-jalali-date`); got != 2 {
 				t.Fatalf("rendered %d Jalali date fields, want 2", got)
 			}
-			if !strings.Contains(html, `data-clear-date-range`) || !strings.Contains(html, `پیش‌فرض: همه زمان‌ها`) {
-				t.Fatal("all-time reset control is missing")
+			if got := strings.Count(html, `aria-haspopup="dialog"`); got != 2 {
+				t.Fatalf("rendered %d calendar controls, want 2", got)
+			}
+			if !strings.Contains(html, `filter-reset`) {
+				t.Fatal("filter reset control is missing")
+			}
+		})
+	}
+}
+
+func TestEmptyAdminTablesHideFilters(t *testing.T) {
+	components := map[string]templ.Component{
+		"apps table":     AppsList(nil, PageMeta{BasePath: "/admin/apps"}, "", ""),
+		"sessions table": SessionsList(nil, PageMeta{BasePath: "/admin/sessions"}, nil, "", ""),
+	}
+	for name, component := range components {
+		t.Run(name, func(t *testing.T) {
+			var output bytes.Buffer
+			if err := component.Render(context.Background(), &output); err != nil {
+				t.Fatal(err)
+			}
+			html := output.String()
+			if strings.Contains(html, `data-jalali-date`) || strings.Contains(html, `filter-reset`) {
+				t.Fatal("filters should be hidden when the list is empty and no filter is active")
 			}
 		})
 	}
