@@ -20,10 +20,6 @@ services:
     build:
       context: src
       dockerfile: Dockerfile
-      cache_from:
-        - type=local,src=./tmp/.docker-cache
-      cache_to:
-        - type=local,dest=./tmp/.docker-cache,mode=max
     container_name: aman-app
     depends_on:
       postgres:
@@ -36,6 +32,8 @@ services:
       APP_SECRET: 2888ebd2eeff3d9150267b6bc3c56bb7a220a01505e8da6705cc50baa38c0b48
       APP_HOST: 0.0.0.0
       APP_PORT: 9090
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: 123
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_PASSWORD: root
