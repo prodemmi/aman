@@ -5,7 +5,6 @@ FROM golang:1.27.0-alpine AS builder
 WORKDIR /src
 ENV CGO_ENABLED=0 \
     GOOS=linux \
-    GOPROXY=https://go.iranserver.com/repository/go/ \
     GOFLAGS=-mod=readonly
 
 # Download dependencies separately so source-only changes reuse this layer.
@@ -21,12 +20,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM alpine:latest AS runtime
 
 # Keep runtime dependencies small while supporting outbound TLS and local time zones.
-RUN APK_VER="$(cut -d. -f1-2 /etc/alpine-release)" && \
-    printf '%s\n' \
-      "http://mirror-linux.runflare.com/alpine/v${APK_VER}/main" \
-      "http://mirror-linux.runflare.com/alpine/v${APK_VER}/community" \
-      > /etc/apk/repositories && \
-    apk add --no-cache ca-certificates tzdata && \
+RUN apk add --no-cache ca-certificates tzdata && \
     update-ca-certificates
 
 WORKDIR /app
