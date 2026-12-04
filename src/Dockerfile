@@ -34,5 +34,5 @@ COPY --from=builder --chown=10001:10001 /out/server /app/server
 COPY --from=builder /src/internal/adapters/inbound/http/pages/css/ /app/static/css/
 
 USER 10001:10001
-EXPOSE 9090
+EXPOSE 3000
 ENTRYPOINT ["/app/server"]
