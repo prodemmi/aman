@@ -28,6 +28,7 @@ type AuthService struct {
 	jwt       outbound.JWTService
 	generator outbound.OTPGenerator
 	notifier  outbound.Notifier
+	cipher    outbound.SecretCipher
 	webhooks  *WebhookService
 	geoIP     outbound.GeoIPResolver
 }
@@ -41,6 +42,7 @@ func NewAuthService(
 	jwt outbound.JWTService,
 	generator outbound.OTPGenerator,
 	notifier outbound.Notifier,
+	cipher outbound.SecretCipher,
 	webhooks *WebhookService,
 	geoIP outbound.GeoIPResolver,
 ) *AuthService {
@@ -53,6 +55,7 @@ func NewAuthService(
 		jwt:       jwt,
 		generator: generator,
 		notifier:  notifier,
+		cipher:    cipher,
 		webhooks:  webhooks,
 		geoIP:     geoIP,
 	}
@@ -98,7 +101,7 @@ func (s *AuthService) SendOTP(ctx context.Context, cmd inbound.SendOTPCommand) (
 		return nil, err
 	}
 
-	if err := s.deliver(channel, identifier, code); err != nil {
+	if err := s.deliver(appEntity, channel, identifier, code); err != nil {
 		return nil, err
 	}
 
@@ -417,13 +420,34 @@ func (s *AuthService) issueOTT(a *app.App, sess *session.Session) (string, error
 	return token, nil
 }
 
-func (s *AuthService) deliver(channel, identifier, code string) error {
+func (s *AuthService) deliver(a app.App, channel, identifier, code string) error {
 	switch channel {
 	case app.OTPChannelEmail:
-		return s.notifier.SendEmail(identifier, "Your verification code", "Your verification code is "+code)
+		provider, err := s.notificationProvider(a.EmailBaseURL, a.EmailAPIKey)
+		if err != nil {
+			return err
+		}
+		return s.notifier.SendEmail(provider, identifier, "Your verification code", "Your verification code is "+code)
 	default:
-		return s.notifier.SendSMS(identifier, "Your verification code is "+code)
+		provider, err := s.notificationProvider(a.SMSBaseURL, a.SMSAPIKey)
+		if err != nil {
+			return err
+		}
+		return s.notifier.SendSMS(provider, identifier, "Your verification code is "+code)
 	}
+}
+
+func (s *AuthService) notificationProvider(baseURL, encryptedKey string) (outbound.NotificationProvider, error) {
+	provider := outbound.NotificationProvider{BaseURL: baseURL}
+	if encryptedKey == "" {
+		return provider, nil
+	}
+	key, err := s.cipher.Decrypt(encryptedKey)
+	if err != nil {
+		return provider, fmt.Errorf("decrypt notification api key: %w", err)
+	}
+	provider.APIKey = key
+	return provider, nil
 }
 
 // redirectWithOTT appends the ticket to the app callback, or to the URL the

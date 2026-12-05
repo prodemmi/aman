@@ -18,6 +18,7 @@ func TestAppFormContextualGuideLinks(t *testing.T) {
 
 	for _, field := range []string{
 		"name", "url", "callback_url", "webhook_url",
+		"sms_base_url", "sms_api_key", "email_base_url", "email_api_key",
 		"otp_channel", "otp_length", "otp_charset", "otp_expire", "ott_expire",
 		"session_timeout", "session_cookie_name", "session_cookie_same_site", "infinite_session",
 		"session_cookie_http_only", "session_cookie_secure", "redirect_back", "allowed_countries",

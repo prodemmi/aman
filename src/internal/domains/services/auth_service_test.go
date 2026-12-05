@@ -122,6 +122,7 @@ func testOTPToOTTCredentialsFlow(t *testing.T, customAuth bool) {
 		&security.MockJWTService{},
 		&otpgen.MockGenerator{Code: "12345"},
 		notifier,
+		security.NewSecretCipher(),
 		NewWebhookService(sender),
 		staticGeoIP{location: outbound.IPLocation{Country: "CA", City: "Toronto", Region: "Ontario"}},
 	)
@@ -199,6 +200,7 @@ func TestSendOTPRejectsIdentifierForWrongChannel(t *testing.T) {
 		&security.MockJWTService{},
 		&otpgen.MockGenerator{},
 		&notification.MockNotifier{},
+		security.NewSecretCipher(),
 		NewWebhookService(&webhook.MockSender{}),
 		nil,
 	)
@@ -227,6 +229,7 @@ func TestSendOTPRejectsUnresolvedCountryForAllowlistedApp(t *testing.T) {
 		&security.MockJWTService{},
 		&otpgen.MockGenerator{Code: "12345"},
 		notifier,
+		security.NewSecretCipher(),
 		NewWebhookService(&webhook.MockSender{}),
 		nil,
 	)

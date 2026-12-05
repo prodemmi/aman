@@ -26,6 +26,16 @@ func AppForm(data AppFormData, isEdit bool) templ.Component {
 			defaultHidden = " hidden"
 		}
 
+		smsProviderHidden := ""
+		emailProviderHidden := " hidden"
+		if data.OTPChannel == app.OTPChannelEmail {
+			smsProviderHidden = " hidden"
+			emailProviderHidden = ""
+		} else if data.OTPChannel == app.OTPChannelBoth {
+			smsProviderHidden = ""
+			emailProviderHidden = ""
+		}
+
 		// The back button comes first, then the title/subtitle, and the save
 		// actions are the last item of the header.
 		w.Write([]byte(`<section class="page-head form-head">
@@ -98,6 +108,62 @@ func AppForm(data AppFormData, isEdit bool) templ.Component {
 		pages.WriteEscaped(w, data.WebhookURL)
 		w.Write([]byte(`" placeholder="https://fotomi.net/webhooks/cas" dir="ltr" class="ltr" />
 					<p class="hint">پس از هر رویداد (ارسال کد، ورود، خروج، ابطال نشست) یک درخواست JSON به این آدرس ارسال می‌شود.</p>
+				</div>
+			</div>
+		</section>
+
+		<section class="card form-section">
+			<div class="section-head">
+				<div>
+					<h3>سرویس ارسال (آوان)</h3>
+					<p>برای هر کانال، آدرس پایه ارائه‌دهنده در آوان و کلید API آن را وارد کنید. درخواست ارسال به <code>{آدرس}/send</code> فرستاده می‌شود.</p>
+				</div>
+			</div>
+
+			<div class="field-grid">
+				<div class="field col-2" data-avan-provider="sms"`))
+		w.Write([]byte(smsProviderHidden))
+		w.Write([]byte(`>
+					<label for="sms_base_url">آدرس پایه سرویس پیامک</label>
+					<input type="url" id="sms_base_url" name="sms_base_url" value="`))
+		pages.WriteEscaped(w, data.SMSBaseURL)
+		w.Write([]byte(`" placeholder="https://avan.example/providers/1" dir="ltr" class="ltr" />
+					<p class="hint">مثال: <code>https://avan.example/providers/1</code></p>
+				</div>
+				<div class="field col-2" data-avan-provider="sms"`))
+		w.Write([]byte(smsProviderHidden))
+		w.Write([]byte(`>
+					<label for="sms_api_key">کلید API پیامک</label>
+					<input type="password" id="sms_api_key" name="sms_api_key" value="" autocomplete="new-password" placeholder="کلید API" dir="ltr" class="ltr" />
+					<p class="hint">`))
+		if data.SMSAPIKeySet {
+			w.Write([]byte(`کلید فعلی ذخیره شده است؛ برای تغییر، مقدار جدید وارد کنید.`))
+		} else {
+			w.Write([]byte(`رمزنگاری‌شده در پایگاه داده ذخیره می‌شود.`))
+		}
+		w.Write([]byte(`</p>
+				</div>
+				<div class="field col-2" data-avan-provider="email"`))
+		w.Write([]byte(emailProviderHidden))
+		w.Write([]byte(`>
+					<label for="email_base_url">آدرس پایه سرویس ایمیل</label>
+					<input type="url" id="email_base_url" name="email_base_url" value="`))
+		pages.WriteEscaped(w, data.EmailBaseURL)
+		w.Write([]byte(`" placeholder="https://avan.example/providers/2" dir="ltr" class="ltr" />
+					<p class="hint">مثال: <code>https://avan.example/providers/2</code></p>
+				</div>
+				<div class="field col-2" data-avan-provider="email"`))
+		w.Write([]byte(emailProviderHidden))
+		w.Write([]byte(`>
+					<label for="email_api_key">کلید API ایمیل</label>
+					<input type="password" id="email_api_key" name="email_api_key" value="" autocomplete="new-password" placeholder="کلید API" dir="ltr" class="ltr" />
+					<p class="hint">`))
+		if data.EmailAPIKeySet {
+			w.Write([]byte(`کلید فعلی ذخیره شده است؛ برای تغییر، مقدار جدید وارد کنید.`))
+		} else {
+			w.Write([]byte(`رمزنگاری‌شده در پایگاه داده ذخیره می‌شود.`))
+		}
+		w.Write([]byte(`</p>
 				</div>
 			</div>
 		</section>
@@ -681,6 +747,25 @@ func AppForm(data AppFormData, isEdit bool) templ.Component {
 				}
 			});
 		})();
+
+		(function () {
+			var select = document.getElementById('otp_channel');
+			if (!select) return;
+
+			function syncProviderFields() {
+				var showSMS = select.value === 'sms' || select.value === 'both';
+				var showEmail = select.value === 'email' || select.value === 'both';
+				document.querySelectorAll('[data-avan-provider="sms"]').forEach(function (field) {
+					field.hidden = !showSMS;
+				});
+				document.querySelectorAll('[data-avan-provider="email"]').forEach(function (field) {
+					field.hidden = !showEmail;
+				});
+			}
+
+			select.addEventListener('change', syncProviderFields);
+			syncProviderFields();
+		})();
 	</script>
 </form>`))
 		return nil
@@ -772,6 +857,11 @@ type AppFormData struct {
 	OTPCharset string
 	OTPExpire  int
 	OTTExpire  int
+
+	SMSBaseURL     string
+	SMSAPIKeySet   bool
+	EmailBaseURL   string
+	EmailAPIKeySet bool
 
 	SessionTimeout        int
 	InfiniteSession       bool

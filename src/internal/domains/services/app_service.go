@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"net/url"
 	"strings"
 	"time"
 
@@ -16,11 +17,12 @@ import (
 
 // AppService exposes app configuration to the admin panel.
 type AppService struct {
-	apps outbound.AppRepository
+	apps   outbound.AppRepository
+	cipher outbound.SecretCipher
 }
 
-func NewAppService(apps outbound.AppRepository) *AppService {
-	return &AppService{apps: apps}
+func NewAppService(apps outbound.AppRepository, cipher outbound.SecretCipher) *AppService {
+	return &AppService{apps: apps, cipher: cipher}
 }
 
 func (s *AppService) List(context.Context) ([]app.App, error) {
@@ -59,6 +61,16 @@ func (s *AppService) Create(_ context.Context, in inbound.AppInput) (app.App, er
 	if err != nil {
 		return app.App{}, err
 	}
+	if a.SMSAPIKey != "" {
+		if a.SMSAPIKey, err = s.cipher.Encrypt(a.SMSAPIKey); err != nil {
+			return app.App{}, err
+		}
+	}
+	if a.EmailAPIKey != "" {
+		if a.EmailAPIKey, err = s.cipher.Encrypt(a.EmailAPIKey); err != nil {
+			return app.App{}, err
+		}
+	}
 	return s.apps.Create(a)
 }
 
@@ -71,6 +83,22 @@ func (s *AppService) Update(_ context.Context, id string, in inbound.AppInput) (
 	updated, err := appFromInput(existing.ID, in)
 	if err != nil {
 		return app.App{}, err
+	}
+	// An empty key field on edit keeps the stored key, so the admin never has
+	// to re-enter a secret that cannot be read back from the form.
+	if updated.SMSAPIKey != "" {
+		if updated.SMSAPIKey, err = s.cipher.Encrypt(updated.SMSAPIKey); err != nil {
+			return app.App{}, err
+		}
+	} else {
+		updated.SMSAPIKey = existing.SMSAPIKey
+	}
+	if updated.EmailAPIKey != "" {
+		if updated.EmailAPIKey, err = s.cipher.Encrypt(updated.EmailAPIKey); err != nil {
+			return app.App{}, err
+		}
+	} else {
+		updated.EmailAPIKey = existing.EmailAPIKey
 	}
 	updated.CreatedAt = existing.CreatedAt
 	return s.apps.Update(updated)
@@ -93,6 +121,14 @@ func appFromInput(id uuid.UUID, in inbound.AppInput) (app.App, error) {
 	allowedCountries, err := parseAllowedCountries(in.AllowedCountries)
 	if err != nil {
 		return app.App{}, err
+	}
+	smsBaseURL, err := validateBaseURL(in.SMSBaseURL)
+	if err != nil {
+		return app.App{}, errors.New("آدرس پایه سرویس پیامک معتبر نیست")
+	}
+	emailBaseURL, err := validateBaseURL(in.EmailBaseURL)
+	if err != nil {
+		return app.App{}, errors.New("آدرس پایه سرویس ایمیل معتبر نیست")
 	}
 	captchaProvider := strings.ToLower(strings.TrimSpace(in.AuthPageCaptchaProvider))
 	if captchaProvider == "" {
@@ -122,6 +158,11 @@ func appFromInput(id uuid.UUID, in inbound.AppInput) (app.App, error) {
 		OTPCharset: in.OTPCharset,
 		OTPExpire:  time.Duration(in.OTPExpireSeconds) * time.Second,
 		OTTExpire:  time.Duration(in.OTTExpireSeconds) * time.Second,
+
+		SMSBaseURL:   smsBaseURL,
+		SMSAPIKey:    strings.TrimSpace(in.SMSAPIKey),
+		EmailBaseURL: emailBaseURL,
+		EmailAPIKey:  strings.TrimSpace(in.EmailAPIKey),
 
 		SessionTimeout:        time.Duration(in.SessionTimeoutSeconds) * time.Second,
 		InfiniteSession:       in.InfiniteSession,
@@ -169,6 +210,18 @@ func appFromInput(id uuid.UUID, in inbound.AppInput) (app.App, error) {
 		AuthPageFooterText:          in.AuthPageFooterText,
 	}
 	return a.Normalize(), nil
+}
+
+func validateBaseURL(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "", nil
+	}
+	parsed, err := url.Parse(value)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return "", errors.New("invalid base url")
+	}
+	return strings.TrimRight(value, "/"), nil
 }
 
 func authPageColor(raw string) (string, error) {

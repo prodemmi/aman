@@ -124,6 +124,11 @@ type AppInput struct {
 	OTPExpireSeconds int
 	OTTExpireSeconds int
 
+	SMSBaseURL   string
+	SMSAPIKey    string // plaintext on input; encrypted before persistence
+	EmailBaseURL string
+	EmailAPIKey  string // plaintext on input; encrypted before persistence
+
 	SessionTimeoutSeconds int
 	InfiniteSession       bool
 	SessionCookieName     string

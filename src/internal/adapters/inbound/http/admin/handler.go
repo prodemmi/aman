@@ -180,6 +180,10 @@ func (h AdminHandler) EditApp(c *gin.Context) {
 		OTPCharset:                  a.OTPCharset,
 		OTPExpire:                   int(a.OTPExpire.Seconds()),
 		OTTExpire:                   int(a.OTTExpire.Seconds()),
+		SMSBaseURL:                  a.SMSBaseURL,
+		SMSAPIKeySet:                a.SMSAPIKey != "",
+		EmailBaseURL:                a.EmailBaseURL,
+		EmailAPIKeySet:              a.EmailAPIKey != "",
 		SessionTimeout:              int(a.SessionTimeout.Seconds()),
 		InfiniteSession:             a.InfiniteSession,
 		SessionCookieName:           a.SessionCookieName,
@@ -515,6 +519,11 @@ func parseAppInput(c *gin.Context) inbound.AppInput {
 		OTPCharset:       c.PostForm("otp_charset"),
 		OTPExpireSeconds: atoiDefault(c.PostForm("otp_expire"), 120),
 		OTTExpireSeconds: atoiDefault(c.PostForm("ott_expire"), 60),
+
+		SMSBaseURL:   c.PostForm("sms_base_url"),
+		SMSAPIKey:    c.PostForm("sms_api_key"),
+		EmailBaseURL: c.PostForm("email_base_url"),
+		EmailAPIKey:  c.PostForm("email_api_key"),
 
 		SessionTimeoutSeconds: atoiDefault(c.PostForm("session_timeout"), 3600),
 		InfiniteSession:       checkbox(c.PostForm("infinite_session")),

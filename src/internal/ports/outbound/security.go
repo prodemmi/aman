@@ -23,3 +23,10 @@ type PasswordService interface {
 	HashPassword(password string) (string, error)
 	CheckPasswordHash(password, hash string) bool
 }
+
+// SecretCipher encrypts credentials that must be stored at rest, such as
+// per-provider API keys.
+type SecretCipher interface {
+	Encrypt(plaintext string) (string, error)
+	Decrypt(ciphertext string) (string, error)
+}

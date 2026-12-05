@@ -80,9 +80,11 @@ duration or infinite sessions, per-app session cookie (name, HttpOnly, Secure,
 SameSite), same-origin return redirect, callback/webhook URLs, and the full auth
 page appearance: layout, theme, font, text alignment, colors, logo mask and
 position, selectable ArCaptcha or Google reCAPTCHA v2, ordered multi-banner
-carousel and custom copy. Apps can also set a
-comma-separated ISO 3166-1 alpha-2 country allowlist; an empty list permits all
-countries.
+carousel and custom copy. For OTP delivery, each app stores an Avan provider base
+URL (for example `https://avan.example/providers/1`) and an encrypted API key for
+SMS and/or email; Aman calls `{base_url}/send` with the `X-API-KEY` header. Apps
+can also set a comma-separated ISO 3166-1 alpha-2 country allowlist; an empty
+list permits all countries.
 
 Geo restriction and session location enrichment use a local MaxMind GeoLite2
 City MMDB configured with `GEOIP_DATABASE_PATH`. Obtain and update the database
@@ -114,7 +116,7 @@ internal/
     outbound/
       postgres/       gorm repositories (+ mock.go)
       geoip/          optional local MaxMind MMDB lookup
-      notification/   SMS + email delivery (+ mock.go)
+      notification/   Avan SMS + email delivery (+ mock.go)
       otpgen/         OTP codes (+ mock.go)
       security/       JWT + auth hash (+ mock.go)
       webhook/        HTTP webhook delivery (+ mock.go)
@@ -147,5 +149,6 @@ to signed-in admins when at least one app uses custom authentication.
 Admin sessions and API rate limits are held in memory per Aman instance.
 Rate-limited requests return HTTP 429 with a `Retry-After` header.
 
-OTP delivery falls back to logging in development. Set `SMTP_*` for email and
-`SMS_GATEWAY_URL` for SMS in production.
+OTP delivery uses the Avan provider base URL and API key configured for each app
+in the admin panel. Without a provider, development logs the code and production
+refuses to send it.

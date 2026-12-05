@@ -1,6 +1,10 @@
 package notification
 
-import "errors"
+import (
+	"errors"
+
+	"aman/internal/ports/outbound"
+)
 
 // MockNotifier is a test double that records every delivery and can be told
 // to fail.
@@ -16,7 +20,7 @@ type Message struct {
 	Body    string
 }
 
-func (m *MockNotifier) SendSMS(to, message string) error {
+func (m *MockNotifier) SendSMS(_ outbound.NotificationProvider, to, message string) error {
 	if m.Fail {
 		return errors.New("sms gateway unavailable")
 	}
@@ -24,7 +28,7 @@ func (m *MockNotifier) SendSMS(to, message string) error {
 	return nil
 }
 
-func (m *MockNotifier) SendEmail(to, subject, body string) error {
+func (m *MockNotifier) SendEmail(_ outbound.NotificationProvider, to, subject, body string) error {
 	if m.Fail {
 		return errors.New("smtp unavailable")
 	}

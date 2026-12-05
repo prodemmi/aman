@@ -3,10 +3,13 @@ package services
 import (
 	"testing"
 
+	"aman/internal/adapters/outbound/postgres"
+	"aman/internal/adapters/outbound/security"
 	"aman/internal/domains/app"
 	"aman/internal/ports/inbound"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAppFromInputNormalizesAuthConfiguration(t *testing.T) {
@@ -42,4 +45,61 @@ func TestAppFromInputRejectsMalformedCountryCode(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAppServiceEncryptsNotificationAPIKeys(t *testing.T) {
+	t.Setenv("APP_SECRET", "test-secret")
+	cipher := security.NewSecretCipher()
+	var stored app.App
+	repo := &postgres.MockAppRepository{
+		CreateFn: func(a app.App) (app.App, error) {
+			stored = a
+			return a, nil
+		},
+		FindByIDFn: func(string) (*app.App, error) {
+			return &stored, nil
+		},
+		UpdateFn: func(a app.App) (app.App, error) {
+			stored = a
+			return a, nil
+		},
+	}
+	svc := NewAppService(repo, cipher)
+
+	input := inbound.AppInput{
+		Name:         "Example",
+		CallbackURL:  "https://example.com/callback",
+		OTPLength:    5,
+		OTPChannel:   app.OTPChannelBoth,
+		SMSBaseURL:   "https://avan.example/providers/1",
+		SMSAPIKey:    "sms-secret",
+		EmailBaseURL: "https://avan.example/providers/2",
+		EmailAPIKey:  "email-secret",
+	}
+	created, err := svc.Create(t.Context(), input)
+	require.NoError(t, err)
+	require.NotEqual(t, "sms-secret", created.SMSAPIKey)
+	require.NotEqual(t, "email-secret", created.EmailAPIKey)
+	require.Equal(t, "sms-secret", mustDecrypt(t, cipher, created.SMSAPIKey))
+	require.Equal(t, "email-secret", mustDecrypt(t, cipher, created.EmailAPIKey))
+
+	input.SMSAPIKey = ""
+	input.EmailAPIKey = ""
+	updated, err := svc.Update(t.Context(), created.ID.String(), input)
+	require.NoError(t, err)
+	require.Equal(t, created.SMSAPIKey, updated.SMSAPIKey)
+	require.Equal(t, created.EmailAPIKey, updated.EmailAPIKey)
+
+	input.SMSAPIKey = "new-sms-secret"
+	updated, err = svc.Update(t.Context(), created.ID.String(), input)
+	require.NoError(t, err)
+	require.Equal(t, "new-sms-secret", mustDecrypt(t, cipher, updated.SMSAPIKey))
+	require.Equal(t, created.EmailAPIKey, updated.EmailAPIKey)
+}
+
+func mustDecrypt(t *testing.T, cipher *security.SecretCipher, ciphertext string) string {
+	t.Helper()
+	plain, err := cipher.Decrypt(ciphertext)
+	require.NoError(t, err)
+	return plain
 }

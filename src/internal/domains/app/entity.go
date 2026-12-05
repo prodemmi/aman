@@ -126,6 +126,14 @@ type App struct {
 	OTPExpire  time.Duration // how long an OTP code is valid
 	OTTExpire  time.Duration // how long a one-time ticket is valid
 
+	// Avan provider configuration. Each channel has its own provider base URL
+	// (for example https://avan.example/providers/1) and API key. API keys are
+	// stored encrypted.
+	SMSBaseURL   string
+	SMSAPIKey    string
+	EmailBaseURL string
+	EmailAPIKey  string
+
 	// Session configuration
 	SessionTimeout        time.Duration
 	InfiniteSession       bool
@@ -274,6 +282,8 @@ func (a App) Normalize() App {
 	a.Url = strings.TrimSpace(a.Url)
 	a.CallbackURL = strings.TrimSpace(a.CallbackURL)
 	a.WebhookURL = strings.TrimSpace(a.WebhookURL)
+	a.SMSBaseURL = strings.TrimSpace(a.SMSBaseURL)
+	a.EmailBaseURL = strings.TrimSpace(a.EmailBaseURL)
 	a.AuthPageCaptchaProvider = strings.TrimSpace(a.AuthPageCaptchaProvider)
 	if a.AuthPageCaptchaProvider == "" {
 		a.AuthPageCaptchaProvider = CaptchaProviderARCaptcha

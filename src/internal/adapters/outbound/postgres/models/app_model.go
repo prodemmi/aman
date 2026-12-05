@@ -16,6 +16,11 @@ type App struct {
 	OTPExpire  int    `json:"otp_expire" gorm:"default:120" example:"120"`
 	OTTExpire  int    `json:"ott_expire" gorm:"default:60" example:"60"`
 
+	SMSBaseURL   string `json:"sms_base_url" gorm:"default:null" example:"https://avan.example/providers/1"`
+	SMSAPIKey    string `json:"-" gorm:"default:null"`
+	EmailBaseURL string `json:"email_base_url" gorm:"default:null" example:"https://avan.example/providers/2"`
+	EmailAPIKey  string `json:"-" gorm:"default:null"`
+
 	SessionTimeout        int    `json:"session_timeout" gorm:"default:3600" example:"3600"`
 	InfiniteSession       bool   `json:"infinite_session" gorm:"default:false" example:"false"`
 	SessionCookieName     string `json:"session_cookie_name" gorm:"default:cas_cookie" example:"cas_cookie"`

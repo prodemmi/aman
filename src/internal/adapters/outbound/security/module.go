@@ -18,5 +18,8 @@ func Module() fx.Option {
 		fx.Provide(func() outbound.AuthHash {
 			return NewAuthHash()
 		}),
+		fx.Provide(func() outbound.SecretCipher {
+			return NewSecretCipher()
+		}),
 	)
 }

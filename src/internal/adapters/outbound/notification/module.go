@@ -9,7 +9,7 @@ import (
 func Module() fx.Option {
 	return fx.Options(
 		fx.Provide(func() outbound.Notifier {
-			return NewService(NewSMSProviderFromEnv(), NewEmailProviderFromEnv())
+			return NewService()
 		}),
 	)
 }

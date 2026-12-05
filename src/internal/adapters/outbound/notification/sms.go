@@ -4,118 +4,96 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"aman/internal/domains/notification"
 	"aman/internal/ports/outbound"
+
+	"github.com/google/uuid"
 )
 
 var _ outbound.Notifier = (*Service)(nil)
 
-// Service delivers OTP codes by SMS and email. Provider errors are wrapped
-// into domain errors so callers handle a single error type.
+// Service delivers OTP codes through Avan provider endpoints. Provider errors
+// are wrapped into domain errors so callers handle a single error type.
 type Service struct {
-	sms   SMSProvider
-	email EmailProvider
+	client *http.Client
 }
 
-func NewService(sms SMSProvider, email EmailProvider) *Service {
-	return &Service{sms: sms, email: email}
+func NewService() *Service {
+	return &Service{client: &http.Client{Timeout: 10 * time.Second}}
 }
 
-func (s *Service) SendSMS(to, message string) error {
+func (s *Service) SendSMS(provider outbound.NotificationProvider, to, message string) error {
 	if to == "" || message == "" {
 		return notification.ErrInvalid
 	}
-	if _, err := s.sms.Send(to, message); err != nil {
-		return fmt.Errorf("%w: %v", notification.ErrSendFailed, err)
+	if strings.TrimSpace(provider.BaseURL) == "" {
+		return logInDevelopment("sms", to, message)
 	}
-	return nil
+	return s.send(provider, map[string]any{
+		"recipient":  to,
+		"text":       message,
+		"quick_send": true,
+	})
 }
 
-func (s *Service) SendEmail(to, subject, body string) error {
+func (s *Service) SendEmail(provider outbound.NotificationProvider, to, subject, body string) error {
 	if to == "" || subject == "" {
 		return notification.ErrInvalid
 	}
-	if _, err := s.email.Send(to, subject, body); err != nil {
+	if strings.TrimSpace(provider.BaseURL) == "" {
+		return logInDevelopment("email", to, subject+"\n"+body)
+	}
+	return s.send(provider, map[string]any{
+		"recipient":   to,
+		"title":       subject,
+		"description": body,
+		"quick_send":  true,
+	})
+}
+
+func (s *Service) send(provider outbound.NotificationProvider, payload any) error {
+	body, err := json.Marshal(payload)
+	if err != nil {
 		return fmt.Errorf("%w: %v", notification.ErrSendFailed, err)
+	}
+
+	endpoint := strings.TrimRight(strings.TrimSpace(provider.BaseURL), "/") + "/send"
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("%w: %v", notification.ErrSendFailed, err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", uuid.NewString())
+	if provider.APIKey != "" {
+		req.Header.Set("X-API-KEY", provider.APIKey)
+	}
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("%w: %v", notification.ErrSendFailed, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		return fmt.Errorf("%w: avan returned %s: %s", notification.ErrSendFailed, resp.Status, strings.TrimSpace(string(detail)))
 	}
 	return nil
 }
 
-// SMSProvider is the external SMS gateway interface.
-type SMSProvider interface {
-	Send(to, message string) (messageID string, err error)
-}
-
-// LogSMSProvider prints the message instead of sending it. It is the default
-// in development so OTP codes are easy to grab from the log.
-type LogSMSProvider struct{}
-
-func (p *LogSMSProvider) Send(to, message string) (string, error) {
-	log.Printf("notification/sms: to=%s message=%s", to, message)
-	return "log", nil
-}
-
-// GatewaySMSProvider posts messages to a configurable JSON gateway.
-type GatewaySMSProvider struct {
-	URL    string
-	Token  string
-	Client *http.Client
-}
-
-func (p *GatewaySMSProvider) Send(to, message string) (string, error) {
-	body, err := json.Marshal(map[string]string{"to": to, "message": message})
-	if err != nil {
-		return "", err
+// logInDevelopment is the only path that writes an OTP into the logs, and it
+// refuses to run outside development.
+func logInDevelopment(channel, to, message string) error {
+	if os.Getenv("APP_ENV") != "development" {
+		return fmt.Errorf("%w: avan provider base url is not configured", notification.ErrSendFailed)
 	}
-
-	req, err := http.NewRequest(http.MethodPost, p.URL, bytes.NewReader(body))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if p.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+p.Token)
-	}
-
-	client := p.Client
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 {
-		return "", fmt.Errorf("sms gateway returned %s", resp.Status)
-	}
-	return "gateway", nil
-}
-
-// NewSMSProviderFromEnv picks a real gateway when SMS_GATEWAY_URL is set. It
-// only falls back to logging in development; production without a gateway
-// fails loudly instead of silently logging OTP codes.
-func NewSMSProviderFromEnv() SMSProvider {
-	if url := os.Getenv("SMS_GATEWAY_URL"); url != "" {
-		return &GatewaySMSProvider{URL: url, Token: os.Getenv("SMS_GATEWAY_TOKEN")}
-	}
-	if os.Getenv("APP_ENV") == "development" {
-		return &LogSMSProvider{}
-	}
-	log.Println("notification/sms: SMS_GATEWAY_URL is not set; SMS delivery is disabled")
-	return &unavailableSMSProvider{}
-}
-
-// unavailableSMSProvider refuses to send in production when no gateway is
-// configured. This prevents OTP codes from leaking into production logs.
-type unavailableSMSProvider struct{}
-
-func (p *unavailableSMSProvider) Send(string, string) (string, error) {
-	return "", notification.ErrSendFailed
+	log.Printf("notification/%s: to=%s message=%s", channel, to, message)
+	return nil
 }
