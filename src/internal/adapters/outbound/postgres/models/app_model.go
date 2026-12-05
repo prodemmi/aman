@@ -10,11 +10,12 @@ type App struct {
 	CallbackURL string `json:"callback_url" example:"https://fotomi.net/auth/callback"`
 	WebhookURL  string `json:"webhook_url,omitempty" example:"https://fotomi.net/webhooks/cas"`
 
-	OTPChannel string `json:"otp_channel" gorm:"default:sms" example:"sms"`
-	OTPLength  int    `json:"otp_length" gorm:"default:5" example:"5"`
-	OTPCharset string `json:"otp_charset" gorm:"default:numeric" example:"numeric"`
-	OTPExpire  int    `json:"otp_expire" gorm:"default:120" example:"120"`
-	OTTExpire  int    `json:"ott_expire" gorm:"default:60" example:"60"`
+	OTPChannel         string `json:"otp_channel" gorm:"default:sms" example:"sms"`
+	OTPLength          int    `json:"otp_length" gorm:"default:5" example:"5"`
+	OTPCharset         string `json:"otp_charset" gorm:"default:numeric" example:"numeric"`
+	OTPMessageTemplate string `json:"otp_message_template" gorm:"type:text" example:"کد ورود شما: {{otp}}"`
+	OTPExpire          int    `json:"otp_expire" gorm:"default:120" example:"120"`
+	OTTExpire          int    `json:"ott_expire" gorm:"default:60" example:"60"`
 
 	SMSBaseURL   string `json:"sms_base_url" gorm:"default:null" example:"https://avan.example/providers/1"`
 	SMSAPIKey    string `json:"-" gorm:"default:null"`

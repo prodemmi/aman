@@ -421,19 +421,20 @@ func (s *AuthService) issueOTT(a *app.App, sess *session.Session) (string, error
 }
 
 func (s *AuthService) deliver(a app.App, channel, identifier, code string) error {
+	message := strings.ReplaceAll(a.OTPMessageTemplate, "{{otp}}", code)
 	switch channel {
 	case app.OTPChannelEmail:
 		provider, err := s.notificationProvider(a.EmailBaseURL, a.EmailAPIKey)
 		if err != nil {
 			return err
 		}
-		return s.notifier.SendEmail(provider, identifier, "Your verification code", "Your verification code is "+code)
+		return s.notifier.SendEmail(provider, identifier, a.Name, message)
 	default:
 		provider, err := s.notificationProvider(a.SMSBaseURL, a.SMSAPIKey)
 		if err != nil {
 			return err
 		}
-		return s.notifier.SendSMS(provider, identifier, "Your verification code is "+code)
+		return s.notifier.SendSMS(provider, identifier, message)
 	}
 }
 

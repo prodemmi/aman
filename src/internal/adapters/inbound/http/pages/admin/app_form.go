@@ -205,6 +205,13 @@ func AppForm(data AppFormData, isEdit bool) templ.Component {
 		w.Write([]byte(`</select>
 					<p class="hint">کدهای عددی برای صفحه کلید موبایل ساده‌تر هستند.</p>
 				</div>
+				<div class="field col-2">
+					<label for="otp_message_template">متن پیام کد ورود</label>
+					<textarea id="otp_message_template" name="otp_message_template" rows="3" required>`))
+		pages.WriteEscaped(w, data.OTPMessageTemplate)
+		w.Write([]byte(`</textarea>
+					<p class="hint">برای قرار دادن کد در متن از <code>{{otp}}</code> استفاده کنید. این متن برای پیامک و ایمیل به کار می‌رود.</p>
+				</div>
 				<div class="field">
 					<label for="otp_expire">اعتبار کد</label>
 					<div class="input-suffix">
@@ -852,11 +859,12 @@ type AppFormData struct {
 	CallbackURL string
 	WebhookURL  string
 
-	OTPChannel string
-	OTPLength  int
-	OTPCharset string
-	OTPExpire  int
-	OTTExpire  int
+	OTPChannel         string
+	OTPLength          int
+	OTPCharset         string
+	OTPMessageTemplate string
+	OTPExpire          int
+	OTTExpire          int
 
 	SMSBaseURL     string
 	SMSAPIKeySet   bool

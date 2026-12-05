@@ -118,6 +118,10 @@ func appFromInput(id uuid.UUID, in inbound.AppInput) (app.App, error) {
 	if in.OTPLength < 4 || in.OTPLength > 32 {
 		return app.App{}, errors.New("طول کد یکبار مصرف باید بین ۴ تا ۳۲ باشد")
 	}
+	messageTemplate := strings.TrimSpace(in.OTPMessageTemplate)
+	if messageTemplate != "" && !strings.Contains(messageTemplate, "{{otp}}") {
+		return app.App{}, errors.New("متن پیام کد ورود باید شامل {{otp}} باشد")
+	}
 	allowedCountries, err := parseAllowedCountries(in.AllowedCountries)
 	if err != nil {
 		return app.App{}, err
@@ -153,11 +157,12 @@ func appFromInput(id uuid.UUID, in inbound.AppInput) (app.App, error) {
 		CallbackURL: in.CallbackURL,
 		WebhookURL:  in.WebhookURL,
 
-		OTPChannel: in.OTPChannel,
-		OTPLength:  in.OTPLength,
-		OTPCharset: in.OTPCharset,
-		OTPExpire:  time.Duration(in.OTPExpireSeconds) * time.Second,
-		OTTExpire:  time.Duration(in.OTTExpireSeconds) * time.Second,
+		OTPChannel:         in.OTPChannel,
+		OTPLength:          in.OTPLength,
+		OTPCharset:         in.OTPCharset,
+		OTPMessageTemplate: messageTemplate,
+		OTPExpire:          time.Duration(in.OTPExpireSeconds) * time.Second,
+		OTTExpire:          time.Duration(in.OTTExpireSeconds) * time.Second,
 
 		SMSBaseURL:   smsBaseURL,
 		SMSAPIKey:    strings.TrimSpace(in.SMSAPIKey),

@@ -21,6 +21,8 @@ const (
 	OTPCharsetAlphanumeric = "alphanumeric"
 )
 
+const DefaultOTPMessageTemplate = "کد ورود شما: {{otp}}"
+
 // Auth page themes.
 const (
 	ThemeLight = "light"
@@ -120,11 +122,12 @@ type App struct {
 	WebhookURL  string // receives an event after every auth action
 
 	// OTP configuration
-	OTPChannel string        // sms | email | both
-	OTPLength  int           // 4..32
-	OTPCharset string        // numeric | alpha | alphanumeric
-	OTPExpire  time.Duration // how long an OTP code is valid
-	OTTExpire  time.Duration // how long a one-time ticket is valid
+	OTPChannel         string        // sms | email | both
+	OTPLength          int           // 4..32
+	OTPCharset         string        // numeric | alpha | alphanumeric
+	OTPMessageTemplate string        // message body; {{otp}} is replaced with the generated code
+	OTPExpire          time.Duration // how long an OTP code is valid
+	OTTExpire          time.Duration // how long a one-time ticket is valid
 
 	// Avan provider configuration. Each channel has its own provider base URL
 	// (for example https://avan.example/providers/1) and API key. API keys are
@@ -300,6 +303,10 @@ func (a App) Normalize() App {
 	case OTPChannelSMS, OTPChannelEmail, OTPChannelBoth:
 	default:
 		a.OTPChannel = OTPChannelSMS
+	}
+	a.OTPMessageTemplate = strings.TrimSpace(a.OTPMessageTemplate)
+	if a.OTPMessageTemplate == "" {
+		a.OTPMessageTemplate = DefaultOTPMessageTemplate
 	}
 
 	if a.OTPLength < 4 || a.OTPLength > 32 {

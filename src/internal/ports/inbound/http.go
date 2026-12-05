@@ -118,11 +118,12 @@ type AppInput struct {
 	CallbackURL string
 	WebhookURL  string
 
-	OTPChannel       string
-	OTPLength        int
-	OTPCharset       string
-	OTPExpireSeconds int
-	OTTExpireSeconds int
+	OTPChannel         string
+	OTPLength          int
+	OTPCharset         string
+	OTPMessageTemplate string
+	OTPExpireSeconds   int
+	OTTExpireSeconds   int
 
 	SMSBaseURL   string
 	SMSAPIKey    string // plaintext on input; encrypted before persistence
