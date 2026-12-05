@@ -30,6 +30,26 @@ func (r *OTPRepository) Create(o otp.Otp) (otp.Otp, error) {
 	return pgmodels.ToDomainOtp(m), nil
 }
 
+func (r *OTPRepository) FindActive(appID, identifier, channel string) (*otp.Otp, error) {
+	uid, err := uuid.Parse(appID)
+	if err != nil {
+		return nil, otp.ErrNotFound
+	}
+	var m pgmodels.Otp
+	if err := r.db.
+		Where("app_id = ? AND identifier = ? AND type = ? AND used = ?", uid, identifier, channel, false).
+		Where("expire_at > ?", time.Now()).
+		Order("created_at DESC").
+		First(&m).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, otp.ErrNotFound
+		}
+		return nil, err
+	}
+	challenge := pgmodels.ToDomainOtp(m)
+	return &challenge, nil
+}
+
 func (r *OTPRepository) RecordFailure(a otp.Attempt) error {
 	m := pgmodels.ToModelOTPAttempt(a)
 	return r.db.Create(&m).Error

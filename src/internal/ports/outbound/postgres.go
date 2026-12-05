@@ -99,6 +99,8 @@ type SessionRepository interface {
 // OTPRepository is the outbound port for OTP persistence.
 type OTPRepository interface {
 	Create(o otp.Otp) (otp.Otp, error)
+	// FindActive returns the most recent matching unused challenge that has not expired.
+	FindActive(appID, identifier, channel string) (*otp.Otp, error)
 	// Consume verifies and consumes an unused, unexpired challenge.
 	// It returns otp.ErrWrongCode when the challenge exists and the code differs.
 	Consume(appID, identifier, code, hash string) (otp.Otp, error)

@@ -199,9 +199,17 @@ func (m *MockSessionRepository) DeleteExpired(before time.Time) error {
 
 type MockOTPRepository struct {
 	CreateFn        func(o otp.Otp) (otp.Otp, error)
+	FindActiveFn    func(appID, identifier, channel string) (*otp.Otp, error)
 	ConsumeFn       func(appID, identifier, code, hash string) (otp.Otp, error)
 	RecordFailureFn func(a otp.Attempt) error
 	FailureStatsFn  func(appID string, since, until *time.Time, limit int) (outbound.OTPFailureSummary, error)
+}
+
+func (m *MockOTPRepository) FindActive(appID, identifier, channel string) (*otp.Otp, error) {
+	if m.FindActiveFn != nil {
+		return m.FindActiveFn(appID, identifier, channel)
+	}
+	return nil, otp.ErrNotFound
 }
 
 func (m *MockOTPRepository) Create(o otp.Otp) (otp.Otp, error) {

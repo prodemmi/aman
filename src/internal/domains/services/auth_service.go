@@ -79,6 +79,17 @@ func (s *AuthService) SendOTP(ctx context.Context, cmd inbound.SendOTPCommand) (
 		return nil, err
 	}
 
+	if active, findErr := s.otps.FindActive(appEntity.ID.String(), identifier, channel); findErr == nil {
+		if active.Hash != nil && active.ExpireAt != nil && active.ExpireAt.After(time.Now()) {
+			return &inbound.OTPChallenge{
+				AppID: appEntity.ID.String(), Identifier: identifier, Channel: channel,
+				OTPHash: *active.Hash, Length: appEntity.OTPLength, ExpiresAt: *active.ExpireAt,
+			}, nil
+		}
+	} else if !errors.Is(findErr, otp.ErrNotFound) {
+		return nil, findErr
+	}
+
 	code, err := s.generator.GenerateOTP(appEntity.OTPLength, appEntity.OTPCharset)
 	if err != nil {
 		return nil, err
