@@ -10,8 +10,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// AuthHandler is the JSON API for CAS authentication. It never returns JSON
-// on errors: invalid requests are redirected to the nginx 404 page.
+// AuthHandler is the JSON API for CAS authentication. Apps that own their auth
+// UI receive JSON errors; managed apps keep the redirect to the nginx 404 page.
 type AuthHandler struct {
 	auth inbound.AuthUseCase
 }
@@ -38,11 +38,11 @@ func (h AuthHandler) SendOTP(c *gin.Context) {
 
 	var payload sendOTPBody
 	if err := c.ShouldBindJSON(&payload); err != nil {
-		redirectNotFound(c)
+		apiError(c, a, "درخواست نامعتبر است.")
 		return
 	}
 	if a.AuthPageCaptchaEnabled && (!captchaConfigured(a) || !verifyCaptcha(c.Request.Context(), a, payload.CaptchaToken)) {
-		redirectNotFound(c)
+		apiError(c, a, "تایید کپچا ناموفق بود. دوباره تلاش کنید.")
 		return
 	}
 
@@ -58,7 +58,7 @@ func (h AuthHandler) SendOTP(c *gin.Context) {
 		Device:     meta.Device,
 	})
 	if err != nil {
-		redirectNotFound(c)
+		apiError(c, a, humanizeAuthError(err))
 		return
 	}
 
@@ -85,15 +85,15 @@ func (h AuthHandler) SendOTP(c *gin.Context) {
 // @Success 200 {object} map[string]interface{}
 // @Router /v1/auth/verify-otp [post]
 func (h AuthHandler) VerifyOTP(c *gin.Context) {
-	var payload verifyOTPBody
-	if err := c.ShouldBindJSON(&payload); err != nil {
+	a, appID, ok := requestApp(c)
+	if !ok {
 		redirectNotFound(c)
 		return
 	}
 
-	_, appID, ok := requestApp(c)
-	if !ok {
-		redirectNotFound(c)
+	var payload verifyOTPBody
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		apiError(c, a, "درخواست نامعتبر است.")
 		return
 	}
 
@@ -111,7 +111,7 @@ func (h AuthHandler) VerifyOTP(c *gin.Context) {
 		Device:     meta.Device,
 	})
 	if err != nil {
-		redirectNotFound(c)
+		apiError(c, a, humanizeAuthError(err))
 		return
 	}
 
@@ -141,15 +141,15 @@ func (h AuthHandler) VerifyOTP(c *gin.Context) {
 // @Success 200 {object} map[string]interface{}
 // @Router /v1/auth/verify-ott [post]
 func (h AuthHandler) VerifyOTT(c *gin.Context) {
-	var payload verifyOTTBody
-	if err := c.ShouldBindJSON(&payload); err != nil {
+	a, appID, ok := requestApp(c)
+	if !ok {
 		redirectNotFound(c)
 		return
 	}
 
-	a, appID, ok := requestApp(c)
-	if !ok {
-		redirectNotFound(c)
+	var payload verifyOTTBody
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		apiError(c, a, "درخواست نامعتبر است.")
 		return
 	}
 
@@ -161,7 +161,7 @@ func (h AuthHandler) VerifyOTT(c *gin.Context) {
 		IP:        meta.IP,
 	})
 	if err != nil {
-		redirectNotFound(c)
+		apiError(c, a, humanizeAuthError(err))
 		return
 	}
 
@@ -216,10 +216,10 @@ func (h AuthHandler) check(c *gin.Context, jsonResponse bool) {
 		ReturnTo:     c.Query("redirect"),
 	})
 	if err != nil {
-		redirectNotFound(c)
+		apiError(c, a, humanizeAuthError(err))
 		return
 	}
-	if jsonResponse || a.CustomAuthEnabled {
+	if jsonResponse || a.OwnsAuthUI() {
 		data := gin.H{"authenticated": result.Authenticated}
 		if result.Authenticated {
 			data["ott"] = result.OTT
@@ -275,12 +275,22 @@ func (h AuthHandler) Logout(c *gin.Context) {
 	}
 
 	if err := h.auth.Logout(c.Request.Context(), inbound.LogoutCommand{AppID: appID, SessionToken: token}); err != nil {
-		redirectNotFound(c)
+		apiError(c, a, humanizeAuthError(err))
 		return
 	}
 
 	clearSessionCookies(c, a)
 	c.Redirect(http.StatusFound, a.Url)
+}
+
+// apiError returns a readable JSON error to apps that own their auth UI
+// instead of the managed flow's redirect to /not-found.
+func apiError(c *gin.Context, a *app.App, message string) {
+	if a != nil && a.OwnsAuthUI() {
+		c.JSON(http.StatusBadRequest, gin.H{"status": "error", "message": message})
+		return
+	}
+	redirectNotFound(c)
 }
 
 func requestApp(c *gin.Context) (*app.App, string, bool) {

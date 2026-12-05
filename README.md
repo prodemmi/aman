@@ -132,8 +132,9 @@ expiry, `HttpOnly`, `Secure` and `SameSite` settings. Aman can set a shared
 parent-domain cookie when CAS and app hosts share a parent domain. For unrelated
 domains the browser cannot accept Aman’s cookie for the app; exchange the OTT
 server-side and set an app-owned cookie. API check-login accepts the token in
-`API-TOKEN` for server-to-server checks. Invalid API requests still redirect to
-`/not-found`, which nginx answers with the custom `nginx/404.html` page.
+`API-TOKEN` for server-to-server checks. Invalid API requests from managed apps
+still redirect to `/not-found`, which nginx answers with the custom
+`nginx/404.html` page; apps that own their auth UI get a JSON error instead.
 
 ## Running
 

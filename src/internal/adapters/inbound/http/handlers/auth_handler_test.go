@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,6 +32,10 @@ func (s *checkAuthStub) Check(_ context.Context, command inbound.CheckCommand) (
 		OTT:           "one-time-ticket",
 		RedirectURL:   "https://app.example/callback?ott=one-time-ticket",
 	}, nil
+}
+
+func (s *checkAuthStub) SendOTP(context.Context, inbound.SendOTPCommand) (*inbound.OTPChallenge, error) {
+	return nil, errors.New("send failed")
 }
 
 func TestCheckLoginReturnsJSONAndAcceptsAPIToken(t *testing.T) {
@@ -88,6 +93,38 @@ func TestCustomModeCheckReturnsUnauthenticatedJSON(t *testing.T) {
 	}
 	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &body) != nil || body.Data.Authenticated {
 		t.Fatalf("custom check should return unauthenticated JSON: status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestAppOwnedAuthAPISendOTPReturnsJSONError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, test := range []struct {
+		name string
+		app  *app.App
+	}{
+		{name: "custom API", app: &app.App{ID: uuid.New(), CustomAuthEnabled: true}},
+		{name: "hosted auth page", app: &app.App{ID: uuid.New(), AuthPageEnabled: true}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			router := gin.New()
+			router.Use(func(c *gin.Context) {
+				c.Set("App", test.app)
+				c.Next()
+			})
+			router.POST("/v1/auth/send-otp", NewAuthHandler(&checkAuthStub{}).SendOTP)
+			request := httptest.NewRequest(http.MethodPost, "/v1/auth/send-otp", strings.NewReader(`{"identifier":"user@example.com"}`))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			var body struct {
+				Status  string `json:"status"`
+				Message string `json:"message"`
+			}
+			if response.Code != http.StatusBadRequest || json.Unmarshal(response.Body.Bytes(), &body) != nil || body.Status != "error" || body.Message == "" {
+				t.Fatalf("app-owned auth error should be JSON: status=%d body=%s", response.Code, response.Body.String())
+			}
+		})
 	}
 }
 

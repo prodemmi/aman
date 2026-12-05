@@ -11,6 +11,7 @@ import (
 	"aman/internal/adapters/inbound/http/pages"
 	auth "aman/internal/adapters/inbound/http/pages/auth"
 	"aman/internal/domains/app"
+	"aman/internal/domains/notification"
 	"aman/internal/domains/ott"
 	"aman/internal/domains/session"
 	"aman/internal/ports/inbound"
@@ -482,6 +483,8 @@ func humanizeAuthError(err error) string {
 		return ""
 	case errors.Is(err, session.ErrForbidden), errors.Is(err, ott.ErrForbidden):
 		return "این نشست معتبر نیست."
+	case errors.Is(err, notification.ErrSendFailed), errors.Is(err, notification.ErrInvalid):
+		return "ارسال کد ورود ناموفق بود. تنظیمات سرویس ارسال برنامه را بررسی کنید."
 	case errors.Is(err, app.ErrCountryRestricted):
 		return "ورود از کشور محل اتصال مجاز نیست."
 	case strings.Contains(err.Error(), "mobile"):

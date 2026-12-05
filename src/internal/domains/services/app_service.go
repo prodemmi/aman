@@ -112,7 +112,7 @@ func appFromInput(id uuid.UUID, in inbound.AppInput) (app.App, error) {
 	if strings.TrimSpace(in.Name) == "" {
 		return app.App{}, errors.New("نام برنامه الزامی است")
 	}
-	if strings.TrimSpace(in.CallbackURL) == "" {
+	if strings.TrimSpace(in.CallbackURL) == "" && !in.CustomAuthEnabled && !in.AuthPageEnabled {
 		return app.App{}, errors.New("آدرس بازگشت (callback) الزامی است")
 	}
 	if in.OTPLength < 4 || in.OTPLength > 32 {

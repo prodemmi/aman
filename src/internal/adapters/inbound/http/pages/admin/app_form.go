@@ -99,8 +99,8 @@ func AppForm(data AppFormData, isEdit bool) templ.Component {
 					<label for="callback_url">آدرس بازگشت (callback)</label>
 					<input type="url" id="callback_url" name="callback_url" value="`))
 		pages.WriteEscaped(w, data.CallbackURL)
-		w.Write([]byte(`" placeholder="https://fotomi.net/auth/callback" dir="ltr" class="ltr" required />
-					<p class="hint">پس از ورود موفق، کاربر با یک تیکت یکبار مصرف (OTT) به این آدرس بازمی‌گردد.</p>
+		w.Write([]byte(`" placeholder="https://fotomi.net/auth/callback" dir="ltr" class="ltr" />
+					<p class="hint">پس از ورود موفق، کاربر با یک تیکت یکبار مصرف (OTT) به این آدرس بازمی‌گردد. در حالت پیش‌فرض الزامی است؛ اگر صفحه ورود را خودتان میزبانی می‌کنید، می‌توانید خالی بگذارید.</p>
 				</div>
 				<div class="field col-2" data-guide-anchor="webhook">
 					<label for="webhook_url">آدرس وب‌هوک <span class="label-optional">اختیاری</span></label>

@@ -31,6 +31,20 @@ func TestAppFromInputNormalizesAuthConfiguration(t *testing.T) {
 	}
 }
 
+func TestAppFromInputSupportsAppsWithoutCallback(t *testing.T) {
+	for _, input := range []inbound.AppInput{
+		{Name: "Custom API", OTPLength: 5, CustomAuthEnabled: true},
+		{Name: "Hosted page", OTPLength: 5, AuthPageEnabled: true},
+	} {
+		if _, err := appFromInput(uuid.New(), input); err != nil {
+			t.Fatalf("%s should not require a callback: %v", input.Name, err)
+		}
+	}
+
+	_, err := appFromInput(uuid.New(), inbound.AppInput{Name: "Managed", OTPLength: 5})
+	require.Error(t, err)
+}
+
 func TestAppFromInputRejectsMalformedCountryCode(t *testing.T) {
 	for _, raw := range []string{"USA", "U1", "A"} {
 		t.Run(raw, func(t *testing.T) {

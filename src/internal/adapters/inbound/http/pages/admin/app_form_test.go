@@ -16,6 +16,15 @@ func TestAppFormContextualGuideLinks(t *testing.T) {
 	}
 	html := form.String()
 
+	callbackStart := strings.Index(html, `id="callback_url"`)
+	if callbackStart < 0 {
+		t.Fatal("settings form is missing callback_url")
+	}
+	callbackEnd := callbackStart + strings.Index(html[callbackStart:], "/>")
+	if callbackEnd < callbackStart || strings.Contains(html[callbackStart:callbackEnd], "required") {
+		t.Error("callback_url must stay optional so app-owned auth pages can be saved")
+	}
+
 	for _, field := range []string{
 		"name", "url", "callback_url", "webhook_url",
 		"sms_base_url", "sms_api_key", "email_base_url", "email_api_key",

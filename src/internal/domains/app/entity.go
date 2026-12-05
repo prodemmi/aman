@@ -191,6 +191,13 @@ type App struct {
 	DeletedAt *time.Time
 }
 
+// OwnsAuthUI reports whether the app implements its own login experience,
+// through the JSON API or a hosted auth page. Such an app does not need a
+// callback URL because it handles the post-login redirect itself.
+func (a App) OwnsAuthUI() bool {
+	return a.CustomAuthEnabled || a.AuthPageEnabled
+}
+
 // AllowsMobile reports whether the app accepts a mobile number as identifier.
 func (a App) AllowsMobile() bool {
 	return a.OTPChannel == "" || a.OTPChannel == OTPChannelSMS || a.OTPChannel == OTPChannelBoth
