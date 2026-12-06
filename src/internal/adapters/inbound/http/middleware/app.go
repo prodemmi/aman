@@ -23,7 +23,7 @@ type appHeader struct {
 func NewAppMiddleware(appRepo outbound.AppRepository) AppMiddleware {
 	return AppMiddleware(func(c *gin.Context) {
 		header := &appHeader{}
-		if err := c.BindHeader(header); err != nil {
+		if err := c.ShouldBindHeader(header); err != nil {
 			redirectNotFound(c)
 			return
 		}

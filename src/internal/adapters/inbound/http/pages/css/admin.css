@@ -640,6 +640,8 @@ svg {
 
 .table-wrap {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     overflow-x: auto;
 }
 
@@ -1684,13 +1686,24 @@ code {
 }
 
 @media (max-width: 900px) {
+    html,
+    body {
+        overflow-x: clip;
+    }
+
     .sidebar {
-        transform: translateX(100%);
+        transform: none;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 0.25s ease, visibility 0.25s ease;
         box-shadow: -24px 0 60px rgba(11, 18, 32, 0.3);
     }
 
     .sidebar-open .sidebar {
-        transform: none;
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
     }
 
     .sidebar-open .sidebar-backdrop {
@@ -1895,7 +1908,7 @@ code {
     font-weight: 400;
     line-height: 1.8;
     text-align: start;
-    transform: translateX(50%);
+    transform: translateX(-50%);
     opacity: 0;
     visibility: hidden;
     transition: opacity 0.15s ease, visibility 0.15s ease;
@@ -1906,6 +1919,16 @@ code {
 .help-tip:focus .help-bubble {
     opacity: 1;
     visibility: visible;
+}
+
+@media (max-width: 640px) {
+    .help-bubble {
+        position: fixed;
+        inset-inline: 12px;
+        top: 72px;
+        width: auto;
+        transform: none;
+    }
 }
 
 /* ---------- filters shared by dashboard and sessions ---------- */
