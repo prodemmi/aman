@@ -19,7 +19,7 @@ func AdminLogin(errorMessage string) templ.Component {
 	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 	<meta name="theme-color" content="#0b1220" />
 	<title>ورود مدیر · Aman CAS</title>
-	<link rel="stylesheet" href="/static/css/admin.css?v=14" />
+	<link rel="stylesheet" href="/static/css/admin.css?v=15" />
 </head>
 <body class="admin-login-page">
 	<main class="admin-login-shell">

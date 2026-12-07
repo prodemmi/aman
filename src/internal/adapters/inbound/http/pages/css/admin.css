@@ -3172,3 +3172,119 @@ input.ltr,
         order: 3;
     }
 }
+
+/* ---------- admin login ---------- */
+
+.admin-login-page {
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    padding: 24px;
+    background:
+        radial-gradient(ellipse at 50% 0%, rgba(37, 99, 235, 0.08), transparent 46%),
+        var(--bg);
+}
+
+.admin-login-shell {
+    width: min(100%, 440px);
+    margin: auto;
+}
+
+.admin-login-card {
+    padding: 36px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 24px 64px rgba(16, 24, 40, 0.12), var(--shadow-sm);
+}
+
+.admin-login-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 28px;
+}
+
+.admin-login-mark {
+    display: grid;
+    flex: 0 0 auto;
+    width: 46px;
+    height: 46px;
+    place-items: center;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border: 1px solid rgba(37, 99, 235, 0.12);
+    border-radius: 13px;
+}
+
+.admin-login-mark svg {
+    width: 25px;
+    height: 25px;
+}
+
+.admin-login-brand strong,
+.admin-login-brand small {
+    display: block;
+}
+
+.admin-login-brand strong {
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.admin-login-brand small {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 0.76rem;
+}
+
+.admin-login-card h1 {
+    font-size: 1.45rem;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.admin-login-copy {
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 0.86rem;
+    line-height: 1.9;
+}
+
+.admin-login-error {
+    margin-top: 20px;
+    padding: 11px 13px;
+    color: var(--danger);
+    background: var(--danger-soft);
+    border: 1px solid #fecdca;
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+}
+
+.admin-login-form {
+    display: grid;
+    gap: 16px;
+    margin-top: 26px;
+}
+
+.admin-login-form .btn {
+    height: 44px;
+    margin-top: 2px;
+}
+
+.admin-login-note {
+    margin-top: 22px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    text-align: center;
+}
+
+@media (max-width: 480px) {
+    .admin-login-page {
+        padding: 16px;
+    }
+
+    .admin-login-card {
+        padding: 28px 22px;
+    }
+}

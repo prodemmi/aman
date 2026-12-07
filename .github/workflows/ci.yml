@@ -47,3 +47,11 @@ jobs:
           tags: ${{ env.REGISTRY }}/${{ steps.image.outputs.name }}:dev
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Deploy to Dokploy
+        if: github.event_name == 'push'
+        env:
+          dokploy_webhook_url: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+        run: |
+          test -n "$dokploy_webhook_url"
+          curl --fail --silent --show-error --request POST "$dokploy_webhook_url"
