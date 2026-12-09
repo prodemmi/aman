@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -94,6 +94,6 @@ func logInDevelopment(channel, to, message string) error {
 	if os.Getenv("APP_ENV") != "development" {
 		return fmt.Errorf("%w: avan provider base url is not configured", notification.ErrSendFailed)
 	}
-	log.Printf("notification/%s: to=%s message=%s", channel, to, message)
+	slog.Info("notification sent (dev)", "channel", channel, "to", to, "message", message)
 	return nil
 }

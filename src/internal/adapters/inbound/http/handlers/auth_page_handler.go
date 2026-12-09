@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	errlog "aman/internal/errorlog"
 	"errors"
 	"net/http"
 	"net/url"
@@ -494,6 +495,7 @@ func humanizeAuthError(err error) string {
 	case strings.Contains(err.Error(), "otp"):
 		return "کد وارد شده معتبر نیست یا منقضی شده است."
 	default:
+		errlog.Error(err)
 		return "خطایی رخ داد، دوباره تلاش کنید."
 	}
 }

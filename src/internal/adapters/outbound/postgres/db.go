@@ -2,7 +2,7 @@ package postgres
 
 import (
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"time"
 
@@ -54,6 +54,6 @@ func NewDB() (*gorm.DB, error) {
 		sqlDB.SetConnMaxLifetime(time.Hour)
 	}
 
-	log.Println("postgres: connected and migrated")
+	slog.Info("postgres connected and migrated")
 	return db, nil
 }

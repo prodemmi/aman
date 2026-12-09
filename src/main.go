@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"time"
 
 	"github.com/joho/godotenv"
 
@@ -13,6 +14,7 @@ import (
 	"aman/internal/adapters/outbound/security"
 	"aman/internal/adapters/outbound/webhook"
 	"aman/internal/domains/services"
+	"aman/internal/monitoring"
 
 	"go.uber.org/fx"
 )
@@ -23,6 +25,9 @@ func main() {
 	} else {
 		_ = godotenv.Load()
 	}
+
+	monitoring.Init()
+	defer monitoring.Flush(2 * time.Second)
 
 	app := fx.New(
 		postgres.Module(),

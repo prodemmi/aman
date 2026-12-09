@@ -3,14 +3,16 @@ package httpadapter
 import (
 	"context"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"aman/internal/adapters/inbound/http/admin"
 	"aman/internal/adapters/inbound/http/handlers"
 	"aman/internal/adapters/inbound/http/middleware"
+	errlog "aman/internal/errorlog"
+	"aman/internal/monitoring"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/fx"
@@ -57,8 +59,10 @@ func NewServer(
 		OnStart: func(context.Context) error {
 			go func() {
 				port := os.Getenv("APP_PORT")
-				if err := s.Run(":" + port); err != nil {
-					log.Fatalf("http server stopped: %v", err)
+				if err := s.Run(":" + port); err != nil && err != http.ErrServerClosed {
+					errlog.ErrorWith(err, "http server stopped")
+					monitoring.Flush(2 * time.Second)
+					os.Exit(1)
 				}
 			}()
 			return nil

@@ -25,6 +25,8 @@ func RegisterRoutes(
 	appMiddleware middleware.AppMiddleware,
 	jwtMiddleware middleware.JWTMiddleware,
 ) {
+	engine.Use(middleware.Sentry(), middleware.Metrics())
+
 	engine.GET("/ping", func(c *gin.Context) {
 		c.JSON(http.StatusOK, "ok")
 	})
