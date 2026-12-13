@@ -28,6 +28,7 @@ func main() {
 
 	monitoring.Init()
 	defer monitoring.Flush(2 * time.Second)
+	monitoring.SetupSlog()
 
 	app := fx.New(
 		postgres.Module(),
