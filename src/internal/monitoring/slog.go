@@ -3,6 +3,7 @@ package monitoring
 import (
 	"context"
 	"log/slog"
+	"os"
 
 	"github.com/getsentry/sentry-go"
 )
@@ -18,8 +19,12 @@ func NewSentryHandler(next slog.Handler) slog.Handler {
 }
 
 // SetupSlog installs the Sentry-forwarding handler as the default slog logger.
+// The wrapped handler writes straight to stderr: delegating to
+// slog.Default().Handler() routes through the std log package, which bridges
+// back into slog and can deadlock on the std log mutex.
 func SetupSlog() {
-	slog.SetDefault(slog.New(NewSentryHandler(slog.Default().Handler())))
+	next := slog.NewTextHandler(os.Stderr, nil)
+	slog.SetDefault(slog.New(NewSentryHandler(next)))
 }
 
 func (h *sentryHandler) Enabled(ctx context.Context, l slog.Level) bool {
